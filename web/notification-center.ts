@@ -374,7 +374,7 @@ input[type=checkbox]{margin:0;flex:none}
 :host([compact=dropdown]){width:min(520px,calc(100vw - 16px));max-height:min(640px,calc(100vh - 72px));border:1px solid var(--border-color);border-radius:8px}
 :host([compact=drawer]){top:0;right:0;bottom:0;width:min(600px,100vw);box-shadow:0 0 0 100vmax rgba(0,0,0,.32)}
 /* Only the list scrolls: tabs stay above it, the toolbar sticks to its top. */
-:host([compact]) .layout{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;gap:0;padding:0;max-width:none}
+:host([compact]) .layout{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;gap:0;margin:0;padding:0;max-width:none}
 :host([compact]) .side{flex-direction:row;align-items:center;padding:6px 8px;border-bottom:1px solid var(--border-color)}
 :host([compact]) .side button{width:auto}
 :host([compact]) .side .n{margin-left:6px}
