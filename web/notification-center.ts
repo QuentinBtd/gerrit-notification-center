@@ -124,7 +124,6 @@ class Inbox extends HTMLElement {
     if (this.panel) {this.closePanel(); return;}
     const panel = document.createElement('notification-center-screen') as Inbox;
     panel.setAttribute('compact', this.bellMode);
-    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Notifications');
     if (this.bellMode === 'dropdown') {
       // shortcut: placed once on open, not tracked on resize/scroll; reopen to re-place.
       const r = this.getBoundingClientRect();
@@ -144,11 +143,13 @@ class Inbox extends HTMLElement {
       const style = document.createElement('style');
       style.textContent = '.notification-center-drawer{padding:0;border:0;margin:0;background:none;max-width:none;max-height:none;overflow:visible}'
         + '.notification-center-drawer::backdrop{background:rgba(0,0,0,.32)}';
+      dialog.setAttribute('aria-label', 'Notifications'); // the <dialog> is the one dialog role
       dialog.append(style, panel);
       dialog.addEventListener('cancel', e => e.preventDefault()); // Escape: closeOnEscape restores focus
       dialog.addEventListener('click', e => {if (e.target === dialog) this.closePanel(true);}); // the backdrop
       document.body.append(dialog); dialog.showModal();
     } else {
+      panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Notifications');
       document.body.append(panel);
       document.addEventListener('pointerdown', this.closeOnOutside);
     }
@@ -359,7 +360,8 @@ class Inbox extends HTMLElement {
     let deep = document.activeElement; // walk down: happy-dom's ShadowRoot.activeElement throws across roots
     while (deep?.shadowRoot?.activeElement) deep = deep.shadowRoot.activeElement;
     const active = deep && root.contains(deep) ? deep as HTMLElement : null;
-    const lost = !document.activeElement || document.activeElement === document.body;
+    // Lost: on <body>, or on a container (this host, the drawer's <dialog>) after its control went away.
+    const lost = !deep || deep === document.body || deep === this || deep instanceof HTMLDialogElement;
     const focusKey = active?.dataset?.focus ?? (lost ? this.pendingFocus : undefined);
     // Re-rendering the same folder, filter and page keeps the list where the reader left it.
     const view = `${this.state}|${this.type}|${this.pageIndex}`, sameView = view === this.renderedView;

@@ -528,6 +528,8 @@ test('bell opens a compact dropdown or drawer per preference, or keeps the page 
     click(link());await settle();
     const dialog=w.document.querySelector('dialog.notification-center-drawer');
     assert.ok(dialog.open&&dialog.contains(panel()),'the drawer is a modal dialog: the page beneath is inert');
+    assert.equal(dialog.getAttribute('aria-label'),'Notifications');
+    assert.equal(panel().getAttribute('role'),null,'one dialog role, on the <dialog>');
     btn(panel().shadowRoot,'Refresh').click(); // busy: every action waits, but Close stays usable
     assert.equal(btn(panel().shadowRoot,'Close').disabled,false);
     await settle();
@@ -590,6 +592,10 @@ test('panel keeps focus and the newest count, and its saves refresh the full scr
     assert.ok(screen.shadowRoot.querySelector('.row'));
     btn(r,'Mark as done').click();await settle();
     assert.equal(screen.shadowRoot.querySelector('.row'),null,'a save in the panel refreshes the full screen beneath');
+    const again=hold(),refresh=btn(r,'Refresh');refresh.focus();refresh.click();await settle();
+    assert.ok(btn(r,'Refresh').disabled,'loading: the focused control is disabled');
+    again();await settle();
+    assert.equal(deep()?.dataset.focus,'Refresh','focus returns once the control is enabled again');
     b.remove(); // closes the panel before teardown, like leaving the page
   } finally {await w.happyDOM.close();}
 });
