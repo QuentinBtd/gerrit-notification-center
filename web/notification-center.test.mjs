@@ -536,8 +536,16 @@ test('bell opens a compact dropdown or drawer per preference, or keeps the page 
     dialog.dispatchEvent(new w.MouseEvent('click',{bubbles:true}));
     assert.equal(panel(),null,'a click on the backdrop closes the drawer');
     assert.equal(w.document.querySelector('dialog'),null);
+    click(link());await settle();
+    w.document.querySelector('dialog').dispatchEvent(new w.Event('cancel',{cancelable:true}));
+    assert.equal(panel(),null,'a native dismiss request closes the drawer');
+    assert.equal(w.document.querySelector('dialog'),null);
     count.bell='dropdown';b.remove();w.document.body.append(b);await settle();
     click(link());await settle();
+    w.document.addEventListener('click',e=>e.preventDefault(),{capture:true,once:true}); // no real navigation
+    panel().shadowRoot.querySelector('a.title').dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,composed:true,ctrlKey:true}));
+    await settle();
+    assert.ok(panel(),'Ctrl-click on a change opens a background tab and keeps the panel');
     w.document.body.dispatchEvent(new w.PointerEvent('pointerdown',{bubbles:true,composed:true}));
     assert.equal(panel(),null,'outside click closes the dropdown');
     link().focus();w.document.dispatchEvent(new w.Event('notification-center-changed'));await settle();
@@ -589,6 +597,9 @@ test('panel keeps focus and the newest count, and its saves refresh the full scr
     count.unread=1;w.document.dispatchEvent(new w.CustomEvent('notification-center-changed',{detail:p}));await settle();
     release();await settle();
     assert.equal(r.querySelector('.side .n').textContent,'1','a slow list response does not roll the count back');
+    const mark=r.querySelector('[data-focus="read-2"]');mark.focus();mark.click();await settle();
+    assert.equal(btn(r,'Mark as unread').dataset.focus,'read-2');
+    assert.equal(deep()?.dataset.focus,'read-2','focus stays on the toggled button after the save');
     assert.ok(screen.shadowRoot.querySelector('.row'));
     btn(r,'Mark as done').click();await settle();
     assert.equal(screen.shadowRoot.querySelector('.row'),null,'a save in the panel refreshes the full screen beneath');

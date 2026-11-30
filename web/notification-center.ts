@@ -145,7 +145,8 @@ class Inbox extends HTMLElement {
         + '.notification-center-drawer::backdrop{background:rgba(0,0,0,.32)}';
       dialog.setAttribute('aria-label', 'Notifications'); // the <dialog> is the one dialog role
       dialog.append(style, panel);
-      dialog.addEventListener('cancel', e => e.preventDefault()); // Escape: closeOnEscape restores focus
+      // Any dismiss request (Escape, Android back, assistive tech) closes through our own path.
+      dialog.addEventListener('cancel', e => {e.preventDefault(); this.closePanel(true);});
       dialog.addEventListener('click', e => {if (e.target === dialog) this.closePanel(true);}); // the backdrop
       document.body.append(dialog); dialog.showModal();
     } else {
@@ -469,7 +470,10 @@ input[type=checkbox]{margin:0;flex:none}
       close.disabled = false; // closing is safe even while a request is pending
       side.append(grow, page, close);
       // Following a link (a change or the full page) leaves the panel; let the router see the click first.
-      layout.onclick = e => {if ((e.target as Element).closest('a')) setTimeout(() => this.dispatchEvent(new Event('close')));};
+      // Modified clicks open a background tab: the panel stays.
+      layout.onclick = e => {
+        if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && (e.target as Element).closest('a')) setTimeout(() => this.dispatchEvent(new Event('close')));
+      };
     }
     const panel = document.createElement('main'); panel.className = 'panel';
     layout.append(side, panel);
@@ -547,7 +551,8 @@ input[type=checkbox]{margin:0;flex:none}
             : this.button('bookmark_add', 'Save', () => void this.action('save', n.id)),
           n.archived_at ? this.button('move_to_inbox', 'Move to inbox', () => void this.action('unarchive', n.id))
             : this.button('check', 'Mark as done', () => void this.action('archive', n.id)));
-        for (const x of actions.querySelectorAll<HTMLElement>('button')) x.dataset.focus += `-${n.id}`; // one key per row
+        // Keyed by purpose, not label: "Mark as read" turns into "Mark as unread" after the save.
+        actions.querySelectorAll<HTMLElement>('button').forEach((x, k) => {x.dataset.focus = `${['read', 'save', 'done'][k]}-${n.id}`;});
         row.append(pick, dot, kind, main, when, actions); list.append(row);
       }
       if (!this.rows.length) {const e = document.createElement('p'); e.className = 'empty'; e.setAttribute('role', 'status'); e.textContent = this.busy ? 'Loading…' : this.message || 'All caught up!'; list.append(e);}
