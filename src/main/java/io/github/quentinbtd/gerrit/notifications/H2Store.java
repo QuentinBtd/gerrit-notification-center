@@ -13,7 +13,7 @@ public final class H2Store implements NotificationStore {
       s.execute("CREATE TABLE IF NOT EXISTS schema_version (version INT PRIMARY KEY)");
       try (ResultSet r = s.executeQuery("SELECT MAX(version) FROM schema_version")) {
         // 5 existed only in unreleased builds (an unused preferences column): still accepted.
-        if (r.next() && r.getInt(1) > 6) throw new SQLException("unsupported schema version");
+        if (r.next() && r.getInt(1) > 5) throw new SQLException("unsupported schema version");
       }
       s.execute(
           "CREATE TABLE IF NOT EXISTS notifications (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY"
@@ -50,10 +50,11 @@ public final class H2Store implements NotificationStore {
               + " NULL, query VARCHAR(2048) NOT NULL, types VARCHAR(256) NOT NULL, PRIMARY"
               + " KEY(account_id,position))");
       s.execute("MERGE INTO schema_version KEY(version) VALUES (4)");
+      // No new version: older builds start on this file and simply ignore the defaulted column,
+      // so downgrades keep working. Bump only for changes an older build would misread.
       s.execute(
           "ALTER TABLE preferences ADD COLUMN IF NOT EXISTS bell VARCHAR(16) NOT NULL DEFAULT"
               + " 'dropdown'");
-      s.execute("MERGE INTO schema_version KEY(version) VALUES (6)");
     } catch (SQLException e) {
       connection.close();
       throw e;

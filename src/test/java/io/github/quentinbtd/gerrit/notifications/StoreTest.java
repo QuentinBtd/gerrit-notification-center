@@ -29,7 +29,7 @@ public class StoreTest {
         var s = c.createStatement();
         var r = s.executeQuery("SELECT MAX(version) FROM schema_version")) {
       assertTrue(r.next());
-      assertEquals(6, r.getInt(1));
+      assertEquals(4, r.getInt(1));
     }
   }
 
