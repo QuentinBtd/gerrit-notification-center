@@ -371,7 +371,7 @@ input[type=checkbox]{margin:0;flex:none}
 .bell gr-icon{font-size:24px}
 .badge{position:absolute;top:4px;right:2px;min-width:16px;padding:0 3px;box-sizing:border-box;border-radius:8px;background:var(--error-foreground,#d93025);color:#fff;font-size:11px;line-height:16px;text-align:center}
 :host([compact]){position:fixed;z-index:1000;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;background:var(--background-color-primary);box-shadow:0 8px 24px rgba(0,0,0,.24)}
-:host([compact=dropdown]){width:min(460px,calc(100vw - 16px));max-height:min(640px,calc(100vh - 72px));border:1px solid var(--border-color);border-radius:8px}
+:host([compact=dropdown]){width:min(520px,calc(100vw - 16px));max-height:min(640px,calc(100vh - 72px));border:1px solid var(--border-color);border-radius:8px}
 :host([compact=drawer]){top:0;right:0;bottom:0;width:min(600px,100vw);box-shadow:0 0 0 100vmax rgba(0,0,0,.32)}
 /* Only the list scrolls: tabs stay above it, the toolbar sticks to its top. */
 :host([compact]) .layout{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;gap:0;padding:0;max-width:none}
@@ -440,10 +440,10 @@ input[type=checkbox]{margin:0;flex:none}
       } else {
         bar.append(all, type, grow);
         if (this.state === 'all' || this.state === 'unread') {
-          const unread = this.button('filter_list', 'Unread', () => {this.state = this.state === 'unread' ? 'all' : 'unread'; this.resetPaging(); void this.refresh();}, true);
+          const unread = this.button('filter_list', 'Unread', () => {this.state = this.state === 'unread' ? 'all' : 'unread'; this.resetPaging(); void this.refresh();}, !this.compact);
           unread.setAttribute('aria-pressed', String(this.state === 'unread'));
           bar.insertBefore(unread, grow);
-          bar.append(this.button('done_all', 'Mark all as read', () => void this.action('read-all'), true));
+          bar.append(this.button('done_all', 'Mark all as read', () => void this.action('read-all'), !this.compact));
         }
       }
       if (this.rows.length || this.pageIndex) {
