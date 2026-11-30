@@ -373,14 +373,14 @@ input[type=checkbox]{margin:0;flex:none}
 :host([compact]){position:fixed;z-index:1000;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;background:var(--background-color-primary);box-shadow:0 8px 24px rgba(0,0,0,.24)}
 :host([compact=dropdown]){width:min(520px,calc(100vw - 16px));max-height:min(640px,calc(100vh - 72px));border:1px solid var(--border-color);border-radius:8px}
 :host([compact=drawer]){top:0;right:0;bottom:0;width:min(600px,100vw);box-shadow:0 0 0 100vmax rgba(0,0,0,.32)}
-/* Only the list scrolls: tabs stay above it, the toolbar sticks to its top. */
+/* Only the list scrolls: tabs and toolbar stay above it. */
 :host([compact]) .layout{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;gap:0;margin:0;padding:0;max-width:none}
 :host([compact]) .side{flex-direction:row;align-items:center;padding:6px 8px;border-bottom:1px solid var(--border-color)}
 :host([compact]) .side button{width:auto}
 :host([compact]) .side .n{margin-left:6px}
 :host([compact]) .side{flex:none}
-:host([compact]) .panel{flex:1 1 auto;min-height:0;overflow:auto;border:0;border-radius:0}
-:host([compact]) .bar{position:sticky;top:0;z-index:1}
+:host([compact]) .panel{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:0;border-radius:0}
+:host([compact]) .list{flex:1 1 auto;min-height:0;overflow:auto}
 @media (max-width:700px){.layout{grid-template-columns:1fr}.side{flex-direction:row}.actions{opacity:1}}`;
     root.append(style);
     if (this.bellOnly) {
@@ -459,7 +459,8 @@ input[type=checkbox]{margin:0;flex:none}
         bar.append(range, prev, next);
       }
       bar.append(this.button('refresh', 'Refresh', () => void this.refresh()));
-      panel.append(bar);
+      const list = document.createElement('div'); list.className = 'list';
+      panel.append(bar, list);
       for (const n of this.rows) {
         const row = document.createElement('div'); row.className = n.read_at ? 'row' : 'row unread';
         if (this.selected.has(n.id)) row.classList.add('selected');
@@ -488,10 +489,10 @@ input[type=checkbox]{margin:0;flex:none}
             : this.button('bookmark_add', 'Save', () => void this.action('save', n.id)),
           n.archived_at ? this.button('move_to_inbox', 'Move to inbox', () => void this.action('unarchive', n.id))
             : this.button('check', 'Mark as done', () => void this.action('archive', n.id)));
-        row.append(pick, dot, kind, main, when, actions); panel.append(row);
+        row.append(pick, dot, kind, main, when, actions); list.append(row);
       }
-      if (!this.rows.length) {const e = document.createElement('p'); e.className = 'empty'; e.setAttribute('role', 'status'); e.textContent = this.busy ? 'Loading…' : this.message || 'All caught up!'; panel.append(e);}
-      else if (this.message) {const e = document.createElement('p'); e.setAttribute('role', 'status'); e.className = 'empty'; e.textContent = this.message; panel.append(e);}
+      if (!this.rows.length) {const e = document.createElement('p'); e.className = 'empty'; e.setAttribute('role', 'status'); e.textContent = this.busy ? 'Loading…' : this.message || 'All caught up!'; list.append(e);}
+      else if (this.message) {const e = document.createElement('p'); e.setAttribute('role', 'status'); e.className = 'empty'; e.textContent = this.message; list.append(e);}
     } else {
       const e = document.createElement('p'); e.className = 'empty'; e.setAttribute('role', 'status'); e.textContent = this.message; panel.append(e);
       if (!this.busy) panel.append(this.button('refresh', 'Retry', () => void this.refresh(), true));
