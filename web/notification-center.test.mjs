@@ -526,8 +526,16 @@ test('bell opens a compact dropdown or drawer per preference, or keeps the page 
     // happy-dom 21 throws in ShadowRoot.activeElement while focus sits in another shadow root.
     link().blur();
     click(link());await settle();
-    w.document.body.dispatchEvent(new w.PointerEvent('pointerdown',{bubbles:true,composed:true}));
+    const under=w.document.createElement('button');let pressed=0;under.onclick=()=>pressed++;w.document.body.append(under);
+    under.dispatchEvent(new w.PointerEvent('pointerdown',{bubbles:true,composed:true}));
     assert.equal(panel(),null,'outside click closes');
+    under.click();
+    assert.equal(pressed,0,'the click that closes the drawer does not reach the page beneath');
+    under.dispatchEvent(new w.PointerEvent('pointerdown',{bubbles:true,composed:true}));under.click();
+    assert.equal(pressed,1,'later clicks reach the page');
+    link().focus();w.document.dispatchEvent(new w.Event('notification-center-changed'));await settle();
+    assert.equal(b.shadowRoot.activeElement,link(),'a bell re-render keeps keyboard focus');
+    link().blur();
     count.bell='page';b.remove();w.document.body.append(b);await settle();
     assert.ok(!click(link()).defaultPrevented);
     assert.equal(link().getAttribute('aria-haspopup'),null);

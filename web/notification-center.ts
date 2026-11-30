@@ -28,6 +28,7 @@ const pageSize = 25;
 // Same-page signal from the Notifications screen to the header bell after a successful change.
 const changedEvent = 'notification-center-changed';
 const announceChange = () => document.dispatchEvent(new Event(changedEvent));
+const swallow = (e: Event) => {e.preventDefault(); e.stopPropagation();};
 // type -> [Material icon, reason label]
 const types: Record<string, [string, string]> = {
   REVIEWER_ADDED: ['person_add', 'Review requested'], MENTION: ['alternate_email', 'Mentioned'],
@@ -110,7 +111,14 @@ class Inbox extends HTMLElement {
   }
   private readonly closeOnOutside = (e: Event) => {
     const path = e.composedPath();
-    if (this.panel && !path.includes(this.panel) && !path.includes(this)) this.closePanel();
+    if (!this.panel || path.includes(this.panel) || path.includes(this)) return;
+    // The drawer's grey backdrop looks inert: closing it must not also click what is beneath.
+    if (this.panel.compact === 'drawer') {
+      document.addEventListener('click', swallow, {capture: true, once: true});
+      // No click followed (a drag): stop swallowing at the next gesture.
+      document.addEventListener('pointerdown', () => document.removeEventListener('click', swallow, true), {capture: true, once: true});
+    }
+    this.closePanel();
   };
   private readonly closeOnEscape = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && this.panel) this.closePanel(true);
@@ -410,7 +418,8 @@ input[type=checkbox]{margin:0;flex:none}
       a.setAttribute('aria-label', `Notifications, ${this.unread} unread`);
       const icon = document.createElement('gr-icon'); icon.setAttribute('icon', 'notifications'); a.append(icon);
       if (this.unread) {const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = this.unread > 99 ? '99+' : String(this.unread); a.append(badge);}
-      root.append(a); return;
+      a.dataset.focus = 'bell'; // a poll re-render must not drop keyboard focus from the bell
+      root.append(a); if (focusKey) a.focus(); return;
     }
     const layout = document.createElement('div'); layout.className = 'layout';
     const side = document.createElement('nav'); side.className = 'side'; side.setAttribute('aria-label', 'Notification folders');
