@@ -370,14 +370,17 @@ input[type=checkbox]{margin:0;flex:none}
 .bell:focus-visible{outline:2px solid var(--link-color,#1967d2);outline-offset:-2px}
 .bell gr-icon{font-size:24px}
 .badge{position:absolute;top:4px;right:2px;min-width:16px;padding:0 3px;box-sizing:border-box;border-radius:8px;background:var(--error-foreground,#d93025);color:#fff;font-size:11px;line-height:16px;text-align:center}
-:host([compact]){position:fixed;z-index:1000;overflow:auto;box-sizing:border-box;background:var(--background-color-primary);box-shadow:0 8px 24px rgba(0,0,0,.24)}
+:host([compact]){position:fixed;z-index:1000;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;background:var(--background-color-primary);box-shadow:0 8px 24px rgba(0,0,0,.24)}
 :host([compact=dropdown]){width:min(460px,calc(100vw - 16px));max-height:min(640px,calc(100vh - 72px));border:1px solid var(--border-color);border-radius:8px}
-:host([compact=drawer]){top:0;right:0;bottom:0;width:min(560px,100vw);box-shadow:0 0 0 100vmax rgba(0,0,0,.32)}
-:host([compact]) .layout{display:block;padding:0;max-width:none}
+:host([compact=drawer]){top:0;right:0;bottom:0;width:min(600px,100vw);box-shadow:0 0 0 100vmax rgba(0,0,0,.32)}
+/* Only the list scrolls: tabs stay above it, the toolbar sticks to its top. */
+:host([compact]) .layout{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;gap:0;padding:0;max-width:none}
 :host([compact]) .side{flex-direction:row;align-items:center;padding:6px 8px;border-bottom:1px solid var(--border-color)}
 :host([compact]) .side button{width:auto}
 :host([compact]) .side .n{margin-left:6px}
-:host([compact]) .panel{border:0;border-radius:0}
+:host([compact]) .side{flex:none}
+:host([compact]) .panel{flex:1 1 auto;min-height:0;overflow:auto;border:0;border-radius:0}
+:host([compact]) .bar{position:sticky;top:0;z-index:1}
 @media (max-width:700px){.layout{grid-template-columns:1fr}.side{flex-direction:row}.actions{opacity:1}}`;
     root.append(style);
     if (this.bellOnly) {
