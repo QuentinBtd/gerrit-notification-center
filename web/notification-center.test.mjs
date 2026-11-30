@@ -596,6 +596,31 @@ test('panel keeps focus and the newest count, and its saves refresh the full scr
     assert.ok(btn(r,'Refresh').disabled,'loading: the focused control is disabled');
     again();await settle();
     assert.equal(deep()?.dataset.focus,'Refresh','focus returns once the control is enabled again');
+    const focusOpts=[],focus=w.HTMLElement.prototype.focus;
+    w.HTMLElement.prototype.focus=function(o){focusOpts.push(o);return focus.call(this,o);};
+    count.unread=0;btn(r,'Refresh').click();await settle(); // another tab read everything
+    assert.equal(r.querySelector('.side .n'),null,'panel Refresh also recounts');
+    assert.equal(b.shadowRoot.querySelector('.badge'),null);
+    assert.ok(focusOpts.length&&focusOpts.every(o=>o?.preventScroll),'restoring focus never scrolls the list');
+    w.HTMLElement.prototype.focus=focus;
     b.remove(); // closes the panel before teardown, like leaving the page
+  } finally {await w.happyDOM.close();}
+});
+
+test('removing a subscription by keyboard focuses the one now in its place',async()=>{
+  const subs=['a','b','c'].map(q=>({query:'project:'+q,types:['MERGED']}));
+  const {w,screen}=await harness({prefs:{email:false,browser:false,bell:'dropdown',subscriptions:subs}});
+  const root=screen.shadowRoot;
+  const queries=()=>[...root.querySelectorAll('input[aria-label="Subscription query"]')].map(q=>q.value);
+  try {
+    btn(root,'Settings').click();await settle();
+    const removes=()=>root.querySelectorAll('button[aria-label="Remove subscription"]');
+    removes()[1].focus();removes()[1].click();
+    assert.deepEqual(queries(),['project:a','project:c']);
+    assert.equal(root.activeElement,removes()[1],'focus moves to the next subscription, not the first');
+    removes()[1].click();
+    assert.equal(root.activeElement,removes()[0],'after the last one, focus moves to the previous');
+    removes()[0].click();
+    assert.equal(root.activeElement,btn(root,'Add subscription'));
   } finally {await w.happyDOM.close();}
 });

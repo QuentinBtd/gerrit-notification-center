@@ -337,7 +337,14 @@ class Inbox extends HTMLElement {
       q.setAttribute('aria-label', 'Subscription query'); q.disabled = this.busy; q.oninput = () => {sub.query = q.value;};
       const kinds = document.createElement('div'); kinds.className = 'kinds';
       for (const t of subscribable) kinds.append(check(types[t][1], sub.types.includes(t), on => {sub.types = on ? [...sub.types, t] : sub.types.filter(x => x !== t);}));
-      row.append(q, kinds, this.button('delete', 'Remove subscription', () => {prefs.subscriptions.splice(i, 1); this.render();}));
+      const remove = this.button('delete', 'Remove subscription', () => {
+        prefs.subscriptions.splice(i, 1); this.render();
+        // Keyboard focus goes to the subscription now at this place, the previous one, or Add.
+        const left = prefs.subscriptions.length;
+        this.shadowRoot!.querySelector<HTMLElement>(left ? `[data-focus="remove-${Math.min(i, left - 1)}"]` : '[data-focus="Add subscription"]')?.focus();
+      });
+      remove.dataset.focus = `remove-${i}`; // same label on every row: key by position
+      row.append(q, kinds, remove);
       form.append(row);
     });
     const actions = document.createElement('div'); actions.className = 'bar';
@@ -508,7 +515,8 @@ input[type=checkbox]{margin:0;flex:none}
         next.disabled ||= !this.next;
         bar.append(range, prev, next);
       }
-      bar.append(this.button('refresh', 'Refresh', () => void this.refresh()));
+      // In the panel, Refresh also recounts: its badge comes from the bell, not from its own request.
+      bar.append(this.button('refresh', 'Refresh', () => this.compact ? announceChange() : void this.refresh()));
       const list = document.createElement('div'); list.className = 'list';
       panel.append(bar, list);
       for (const n of this.rows) {
@@ -552,7 +560,8 @@ input[type=checkbox]{margin:0;flex:none}
     const list = root.querySelector('.list'); if (list) list.scrollTop = scrollTop;
     this.pendingFocus = undefined;
     const target = focusKey ? root.querySelector<HTMLElement & {disabled?: boolean}>(`[data-focus="${focusKey}"]`) : null;
-    if (target?.disabled) this.pendingFocus = focusKey; else target?.focus();
+    // preventScroll: focusing would scroll the restored row into view and undo the kept scroll.
+    if (target?.disabled) this.pendingFocus = focusKey; else target?.focus({preventScroll: true});
   }
 }
 class Bell extends Inbox {protected override bellOnly = true;}
