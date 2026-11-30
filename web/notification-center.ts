@@ -448,9 +448,9 @@ input[type=checkbox]{margin:0;flex:none}
         const count = document.createElement('span'); count.textContent = `${this.selected.size} selected`;
         const ids = () => [...this.selected];
         bar.append(all, count, ...(this.state === 'archived'
-          ? [this.button('move_to_inbox', 'Move selected to inbox', () => void this.action('unarchive', ids()), true)]
-          : [this.button('mark_email_read', 'Mark selected as read', () => void this.action('read', ids()), true),
-            this.button('check', 'Mark selected as done', () => void this.action('archive', ids()), true)]), grow);
+          ? [this.button('move_to_inbox', 'Move selected to inbox', () => void this.action('unarchive', ids()), !this.compact)]
+          : [this.button('mark_email_read', 'Mark selected as read', () => void this.action('read', ids()), !this.compact),
+            this.button('check', 'Mark selected as done', () => void this.action('archive', ids()), !this.compact)]), grow);
       } else {
         bar.append(all, type, grow);
         if (this.state === 'all' || this.state === 'unread') {
