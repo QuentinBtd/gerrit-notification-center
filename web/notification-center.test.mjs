@@ -203,7 +203,7 @@ test('opening an unread notification during a pending refresh still marks it rea
 });
 
 test('Settings tab edits delivery channels and query subscriptions without polling',async()=>{
-  const {w,screen,calls,timers}=await harness({fakePolling:true,prefs:{email:false,browser:false,subscriptions:[{query:'project:a',types:['MERGED']}]}});
+  const {w,screen,calls,timers}=await harness({fakePolling:true,prefs:{email:false,browser:false,bell:'dropdown',subscriptions:[{query:'project:a',types:['MERGED']}]}});
   const root=screen.shadowRoot;
   try {
     btn(root,'Settings').click();await settle();
@@ -212,6 +212,8 @@ test('Settings tab edits delivery channels and query subscriptions without polli
     assert.equal(root.querySelector('input[aria-label="Subscription query"]').value,'project:a');
     assert.match(root.textContent,/Gerrit watched projects/);
     root.querySelector('label input[type=checkbox]').click(); // Email
+    assert.ok(root.querySelector('input[name=bell][value=dropdown]').checked,'dropdown by default');
+    root.querySelector('input[name=bell][value=drawer]').click();
     btn(root,'Add subscription').click();
     const queries=root.querySelectorAll('input[aria-label="Subscription query"]');
     queries[1].value='bad';queries[1].dispatchEvent(new w.Event('input'));
@@ -222,6 +224,7 @@ test('Settings tab edits delivery channels and query subscriptions without polli
     btn(root,'Save settings').click();await settle();
     const put=calls.filter(c=>c[0]==='put').at(-1)[2];
     assert.equal(put.email,true);
+    assert.equal(put.bell,'drawer');
     assert.deepEqual(put.subscriptions[1],{query:'project:^team/.* branch:main',types:['NEW_CHANGE','PATCHSET','COMMENT','MERGED','ABANDONED']});
     assert.match(root.textContent,/Saved\./);
     btn(root,'Remove subscription').click();
@@ -487,5 +490,40 @@ test('selecting by keyboard keeps focus on the checkbox',async()=>{
       assert.equal(root.activeElement?.getAttribute('aria-label'),label,'focus kept: '+label);
       assert.equal(root.activeElement.checked,checked);
     }
+  } finally {await w.happyDOM.close();}
+});
+
+test('bell opens a compact dropdown or drawer per preference, or keeps the page link',async()=>{
+  const count={unread:3,pollSeconds:45,bell:'dropdown'};
+  const {w,plugin}=await harness({count});
+  const panel=()=>w.document.querySelector('notification-center-screen[compact]');
+  const click=(a,init={})=>{const e=new w.MouseEvent('click',{bubbles:true,cancelable:true,composed:true,...init});a.dispatchEvent(e);return e;};
+  try {
+    const b=w.document.createElement('notification-center-bell');b.plugin=plugin;w.document.body.append(b);await settle();
+    const link=()=>b.shadowRoot.querySelector('a.bell');
+    assert.ok(click(link()).defaultPrevented);await settle();
+    assert.equal(panel().getAttribute('compact'),'dropdown');
+    assert.equal(link().getAttribute('aria-expanded'),'true');
+    const root=panel().shadowRoot;
+    assert.match(root.textContent,/Mentioned/,'same inbox content as the page');
+    assert.equal(btn(root,'Settings'),null);
+    assert.equal(root.querySelector('a[aria-label="Open notification center"]').href,'https://review.example.org/gerrit/x/notification-center/notifications');
+    w.document.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape'}));
+    assert.equal(panel(),null);
+    assert.equal(link().getAttribute('aria-expanded'),'false');
+    assert.ok(!click(link(),{ctrlKey:true}).defaultPrevented,'modified click opens the page');
+    assert.equal(panel(),null);
+    count.bell='drawer';b.remove();w.document.body.append(b);await settle();
+    click(link());await settle();
+    assert.equal(panel().getAttribute('compact'),'drawer');
+    btn(panel().shadowRoot,'Close').click();
+    assert.equal(panel(),null);
+    click(link());await settle();
+    w.document.body.dispatchEvent(new w.PointerEvent('pointerdown',{bubbles:true,composed:true}));
+    assert.equal(panel(),null,'outside click closes');
+    count.bell='page';b.remove();w.document.body.append(b);await settle();
+    assert.ok(!click(link()).defaultPrevented);
+    assert.equal(link().getAttribute('aria-haspopup'),null);
+    assert.equal(panel(),null);
   } finally {await w.happyDOM.close();}
 });

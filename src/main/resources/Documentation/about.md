@@ -17,6 +17,9 @@ Persistent, per-account notifications for Gerrit, without modifying Gerrit Core.
 - **Delivery channels** (Notifications → Settings): email and/or browser notifications in
   addition to the inbox. Browser notifications use the Web Notification API and only work
   while a Gerrit tab is open.
+- **Notification bell** (Notifications → Settings): clicking the bell opens a dropdown panel
+  (default) or a side drawer with the same inbox actions and a link to the full screen, or goes
+  straight to the screen. Ctrl/Cmd-click always opens the screen.
 
 Users only see notifications for changes they can still read; permissions are checked again
 when listing, counting and updating notifications.

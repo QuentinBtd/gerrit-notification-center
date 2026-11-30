@@ -29,7 +29,7 @@ public class StoreTest {
         var s = c.createStatement();
         var r = s.executeQuery("SELECT MAX(version) FROM schema_version")) {
       assertTrue(r.next());
-      assertEquals(4, r.getInt(1));
+      assertEquals(6, r.getInt(1));
     }
   }
 
@@ -118,12 +118,15 @@ public class StoreTest {
       var read = store.preferences(7);
       assertFalse(read.email);
       assertFalse(read.browser);
+      assertEquals("dropdown", read.bell); // default
       assertEquals("project:^team/.*", read.subscriptions.get(0).query);
       assertEquals(List.of("NEW_CHANGE", "MERGED"), read.subscriptions.get(0).types);
       assertEquals(Set.of(7), store.subscriptions().keySet());
       p.subscriptions = List.of(p.subscriptions.get(1));
+      p.bell = "drawer";
       store.savePreferences(7, p);
       assertEquals(1, store.preferences(7).subscriptions.size());
+      assertEquals("drawer", store.preferences(7).bell);
       assertTrue(store.preferences(8).subscriptions.isEmpty());
     }
   }

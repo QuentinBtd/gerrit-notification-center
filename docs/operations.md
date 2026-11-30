@@ -26,7 +26,8 @@ current READ guards or substitute an authorization-blind SQL count to improve th
 4. Restore while stopped, preserve ownership/permissions, then start with the matching plugin.
 5. Never copy an actively written MVStore file or downgrade into a future schema.
 
-Automatic idempotent migrations are recorded in schema_version (currently 1, 2 and 3; 3 adds `saved_at`).
+Automatic idempotent migrations are recorded in schema_version (currently 1, 2, 3, 4 and 6; 3 adds
+`saved_at`, 4 preferences and subscriptions, 6 the `bell` preference). Older builds refuse schema 6.
 Back up before upgrading. Cleanup runs at fixed delay after startup (default one hour), deleting
 notifications (except Saved ones) and inline correlation records older than retentionDays, in a
 transaction.

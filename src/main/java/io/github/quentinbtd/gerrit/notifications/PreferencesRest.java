@@ -52,6 +52,8 @@ public final class PreferencesRest {
       int account = GetNotifications.account(user.get(), r);
       if (!settings.enabled) throw new ResourceConflictException("notification-center disabled");
       if (in == null) throw new BadRequestException("preferences required");
+      if (in.bell == null) in.bell = "dropdown";
+      if (!Preferences.BELL.contains(in.bell)) throw new BadRequestException("invalid bell");
       if (in.subscriptions == null) in.subscriptions = new ArrayList<>();
       if (in.subscriptions.size() > MAX_SUBSCRIPTIONS)
         throw new BadRequestException("at most " + MAX_SUBSCRIPTIONS + " subscriptions");

@@ -30,7 +30,8 @@ support or a published release. See [compatibility](docs/compatibility.md).
 - Authenticated own-account REST API. Live Change READ permission checks also protect counts
   and mutations after access is revoked.
 - Full Notifications screen under `/x/notification-center/notifications`, header bell
-  icon with unread badge (between search and settings). Configurable HTTP polling (45 seconds by default).
+  icon with unread badge (between search and settings). Per user, the bell opens a dropdown panel
+  (default), a side drawer, or the full screen. Configurable HTTP polling (45 seconds by default).
 
 The bell uses the `header-top-right` endpoint. It exists in the Gerrit source of every supported
 series (3.12–3.14) but is not in the documented endpoint list, so re-check it on each Gerrit upgrade.
@@ -134,9 +135,10 @@ POST /accounts/self/notification-center~notifications {"action":"read-all"}
 POST /accounts/self/notification-center~notifications {"action":"archive","ids":[123,124]}
 GET  /accounts/self/notification-center~preferences
 PUT  /accounts/self/notification-center~preferences
-     {"email":true,"browser":false,"subscriptions":[{"query":"project:^team/.*","types":["NEW_CHANGE","MERGED"]}]}
+     {"email":true,"browser":false,"bell":"dropdown","subscriptions":[{"query":"project:^team/.*","types":["NEW_CHANGE","MERGED"]}]}
 ```
 
+`bell` is `dropdown` (default), `drawer` or `page`.
 Subscription `types` are `NEW_CHANGE`, `PATCHSET`, `COMMENT`, `MERGED`, `ABANDONED`. Queries are
 validated with Gerrit's change query parser (400 on error); at most 50 subscriptions of 2048
 characters. Index-only operators that cannot be evaluated on a single Change never match.
@@ -147,7 +149,7 @@ names above. `limit` is 1–100. Items use Gerrit's snake_case JSON fields (`cre
 `read_at`, `archived_at`, `saved_at`, `account_id`), Unix epoch milliseconds and numeric stable IDs.
 `ids` (1–100) applies `read`/`unread`/`archive`/`unarchive`/`save`/`unsave` to each visible
 notification and skips hidden or unknown ones; 404 only if none matched.
-Count returns `unread`, `latest` (newest visible unread ID, or 0), `browser` and explicit `pollSeconds`. Successful POST returns 204.
+Count returns `unread`, `latest` (newest visible unread ID, or 0), `browser`, `bell` and explicit `pollSeconds`. Successful POST returns 204.
 Cross-account access is 403 even for administrators. Unknown or inaccessible notification IDs
 are indistinguishable (404). Invalid action/filter/pagination is 400. Anonymous self access
 is denied by Gerrit's account resource. No account ID is accepted in a mutation payload.

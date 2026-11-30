@@ -396,6 +396,12 @@ public class PluginIT extends LightweightPluginDaemonTest {
       prefs.subscriptions =
           List.of(new Preferences.Subscription("bogus-operator:x", List.of("NEW_CHANGE")));
       userRestSession.put(PREFS, prefs).assertBadRequest();
+      prefs.subscriptions = List.of();
+      prefs.bell = "popup";
+      var badBell = userRestSession.put(PREFS, prefs);
+      badBell.assertBadRequest();
+      assertThat(badBell.getEntityContent()).contains("invalid bell");
+      prefs.bell = "drawer";
       prefs.subscriptions =
           List.of(
               new Preferences.Subscription(
@@ -413,6 +419,8 @@ public class PluginIT extends LightweightPluginDaemonTest {
       var stored = userRestSession.get(PREFS);
       stored.assertOK();
       assertThat(stored.getEntityContent()).contains("status:open");
+      assertThat(userRestSession.get(PATH + "?count=true").getEntityContent())
+          .contains("\"bell\":\"drawer\"");
       int newChanges = count("?type=NEW_CHANGE"), abandoned = count("?type=ABANDONED");
       var change = createChange();
       assertThat(count("?type=NEW_CHANGE")).isEqualTo(newChanges + 1);

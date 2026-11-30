@@ -16,9 +16,10 @@ interface Item {
   url: string; created_at: number; read_at?: number; archived_at?: number; saved_at?: number;
 }
 interface Page {items: Item[]; next?: number}
-interface Count {unread: number; latest: number; pollSeconds: number; browser: boolean}
+type BellMode = 'dropdown' | 'drawer' | 'page';
+interface Count {unread: number; latest: number; pollSeconds: number; browser: boolean; bell?: BellMode}
 interface Subscription {query: string; types: string[]}
-interface Prefs {email: boolean; browser: boolean; subscriptions: Subscription[]}
+interface Prefs {email: boolean; browser: boolean; bell: BellMode; subscriptions: Subscription[]}
 declare const Gerrit: {install(callback: (plugin: PluginApi) => void): void};
 const path = '/accounts/self/notification-center~notifications';
 const prefsPath = '/accounts/self/notification-center~preferences';
@@ -81,6 +82,10 @@ class Inbox extends HTMLElement {
   private loggedIn = false;
   private stale = false; // a refresh was requested while another was running
   private prefs?: Prefs;
+  private bellMode: BellMode = 'dropdown';
+  private panel?: Inbox; // the bell's open dropdown or drawer
+  // Set on the panel instance: 'dropdown' or 'drawer'.
+  private get compact(): string | null {return this.getAttribute('compact');}
   constructor() {super(); this.attachShadow({mode: 'open'});}
   set plugin(plugin: PluginApi) {
     this.apiPlugin = plugin;
@@ -98,6 +103,39 @@ class Inbox extends HTMLElement {
     this.generation++; this.busy = false; this.stale = false; clearTimeout(this.timer);
     document.removeEventListener('visibilitychange', this.sync);
     document.removeEventListener(changedEvent, this.sync);
+    if (this.panel) this.closePanel();
+  }
+  private readonly closeOnOutside = (e: Event) => {
+    const path = e.composedPath();
+    if (this.panel && !path.includes(this.panel) && !path.includes(this)) this.closePanel();
+  };
+  private readonly closeOnEscape = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || !this.panel) return;
+    this.closePanel(); this.shadowRoot!.querySelector<HTMLElement>('.bell')?.focus();
+  };
+  private togglePanel() {
+    if (this.panel) {this.closePanel(); return;}
+    const panel = document.createElement('notification-center-screen') as Inbox;
+    panel.setAttribute('compact', this.bellMode);
+    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Notifications');
+    if (this.bellMode === 'dropdown') {
+      // shortcut: placed once on open, not tracked on resize/scroll; reopen to re-place.
+      const r = this.getBoundingClientRect();
+      panel.style.top = `${r.bottom + 4}px`; panel.style.right = `${Math.max(8, innerWidth - r.right)}px`;
+    }
+    panel.addEventListener('close', () => this.closePanel());
+    panel.plugin = this.plugin!;
+    // In <body>, not in the header: the header's overflow/stacking must not clip the panel.
+    this.panel = panel; document.body.append(panel);
+    document.addEventListener('pointerdown', this.closeOnOutside);
+    document.addEventListener('keydown', this.closeOnEscape);
+    this.render(); panel.shadowRoot!.querySelector<HTMLElement>('button')?.focus();
+  }
+  private closePanel() {
+    this.panel?.remove(); this.panel = undefined;
+    document.removeEventListener('pointerdown', this.closeOnOutside);
+    document.removeEventListener('keydown', this.closeOnEscape);
+    if (this.isConnected) this.render();
   }
   private rootUrl(relative: string): string {
     const gerritRoot = new URL('../../', this.plugin!.url());
@@ -134,7 +172,7 @@ class Inbox extends HTMLElement {
         });
       }
       if (generation !== this.generation || !this.isConnected) return;
-      this.unread = count.unread;
+      this.unread = count.unread; this.bellMode = count.bell ?? 'dropdown';
       this.poll = Math.min(3600, Math.max(30, count.pollSeconds || 45)) * 1000;
       // A page emptied by Done/archive steps back instead of showing an empty page.
       if (page && !page.items.length && this.pageIndex > 0) {this.pageIndex--; this.stale = true;}
@@ -219,7 +257,7 @@ class Inbox extends HTMLElement {
       // 400 carries our own validation text (e.g. an invalid query); other failures stay generic.
       if (response.status === 400) this.message = (await response.text()).trim();
       else if (!response.ok) throw new Error('save failed');
-      else {this.prefs = await this.plugin!.restApi().get<Prefs>(prefsPath); this.message = 'Saved.';}
+      else {this.prefs = await this.plugin!.restApi().get<Prefs>(prefsPath); this.message = 'Saved.'; announceChange();}
     } catch {
       this.message = 'Unable to save settings. Retry or check your session.';
     } finally {this.busy = false; if (this.isConnected) this.render();}
@@ -245,6 +283,14 @@ class Inbox extends HTMLElement {
           this.message = 'Browser notifications are blocked for this site in your browser settings.'; this.render();
         }
       }));
+    const radio = (value: BellMode, label: string) => {
+      const l = document.createElement('label'); const r = document.createElement('input'); r.type = 'radio'; r.name = 'bell'; r.value = value;
+      r.checked = prefs.bell === value; r.disabled = this.busy; r.onchange = () => {prefs.bell = value;};
+      l.append(r, label); return l;
+    };
+    form.append(heading('Notification bell'), hint('Clicking the bell in the Gerrit header:'),
+      radio('dropdown', 'Opens a dropdown panel'), radio('drawer', 'Opens a side drawer'),
+      radio('page', 'Goes to this notification center page'));
     const native = document.createElement('a'); native.href = this.rootUrl('settings/#Notifications'); native.textContent = 'Gerrit watched projects';
     const intro = hint('Get notified about any change matching a change search query, e.g. project:^team/.* branch:main -is:wip. Your ');
     intro.append(native, ' keep notifying here too.');
@@ -281,8 +327,8 @@ class Inbox extends HTMLElement {
 :host{display:block;color:var(--primary-text-color);font-family:var(--font-family,sans-serif);font-size:var(--font-size-normal,14px)}
 a{color:inherit;text-decoration:none}
 gr-icon{font-size:20px;vertical-align:middle}
-button{display:inline-flex;align-items:center;gap:6px;font:inherit;color:var(--deemphasized-text-color);background:none;border:0;border-radius:6px;padding:6px;cursor:pointer}
-button:hover{background:var(--hover-background-color,rgba(127,127,127,.12));color:var(--primary-text-color)}
+button,a.link{display:inline-flex;align-items:center;gap:6px;font:inherit;color:var(--deemphasized-text-color);background:none;border:0;border-radius:6px;padding:6px;cursor:pointer}
+button:hover,a.link:hover{background:var(--hover-background-color,rgba(127,127,127,.12));color:var(--primary-text-color)}
 button:disabled{cursor:wait;opacity:.5}
 select{font:inherit;color:inherit;background:var(--background-color-primary);border:1px solid var(--border-color);border-radius:6px;padding:5px 8px}
 .layout{display:grid;grid-template-columns:200px minmax(0,1fr);gap:24px;max-width:72rem;margin:0 auto;padding:24px 16px}
@@ -324,12 +370,25 @@ input[type=checkbox]{margin:0;flex:none}
 .bell:focus-visible{outline:2px solid var(--link-color,#1967d2);outline-offset:-2px}
 .bell gr-icon{font-size:24px}
 .badge{position:absolute;top:4px;right:2px;min-width:16px;padding:0 3px;box-sizing:border-box;border-radius:8px;background:var(--error-foreground,#d93025);color:#fff;font-size:11px;line-height:16px;text-align:center}
+:host([compact]){position:fixed;z-index:1000;overflow:auto;box-sizing:border-box;background:var(--background-color-primary);box-shadow:0 8px 24px rgba(0,0,0,.24)}
+:host([compact=dropdown]){width:min(460px,calc(100vw - 16px));max-height:min(640px,calc(100vh - 72px));border:1px solid var(--border-color);border-radius:8px}
+:host([compact=drawer]){top:0;right:0;bottom:0;width:min(560px,100vw);box-shadow:0 0 0 100vmax rgba(0,0,0,.32)}
+:host([compact]) .layout{display:block;padding:0;max-width:none}
+:host([compact]) .side{flex-direction:row;align-items:center;padding:6px 8px;border-bottom:1px solid var(--border-color)}
+:host([compact]) .side button{width:auto}
+:host([compact]) .side .n{margin-left:6px}
+:host([compact]) .panel{border:0;border-radius:0}
 @media (max-width:700px){.layout{grid-template-columns:1fr}.side{flex-direction:row}.actions{opacity:1}}`;
     root.append(style);
     if (this.bellOnly) {
       if (!this.loggedIn) return;
       const a = document.createElement('a'); a.className = 'bell';
       a.href = this.rootUrl('x/notification-center/notifications');
+      if (this.bellMode !== 'page') {
+        a.setAttribute('aria-haspopup', 'dialog'); a.setAttribute('aria-expanded', String(!!this.panel));
+        // Modified clicks keep the link: open the full page in a new tab.
+        a.onclick = e => {if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); this.togglePanel();};
+      }
       a.title = 'Notifications';
       a.setAttribute('aria-label', `Notifications, ${this.unread} unread`);
       const icon = document.createElement('gr-icon'); icon.setAttribute('icon', 'notifications'); a.append(icon);
@@ -338,11 +397,19 @@ input[type=checkbox]{margin:0;flex:none}
     }
     const layout = document.createElement('div'); layout.className = 'layout';
     const side = document.createElement('nav'); side.className = 'side'; side.setAttribute('aria-label', 'Notification folders');
-    for (const [state, label, name] of tabs) {
+    for (const [state, label, name] of tabs.filter(t => !this.compact || t[0] !== 'settings')) {
       const b = this.button(name, label, () => {this.state = state; this.resetPaging(); this.prefs = undefined; this.message = ''; void this.refresh();}, true);
       if (state === this.state || (state === 'all' && this.state === 'unread')) b.setAttribute('aria-current', 'page');
       if (state === 'all' && this.unread) {const n = document.createElement('span'); n.className = 'n'; n.textContent = String(this.unread); b.append(n);}
       side.append(b);
+    }
+    if (this.compact) {
+      const grow = document.createElement('span'); grow.className = 'grow'; grow.style.flex = '1';
+      const page = document.createElement('a'); page.className = 'link'; page.href = this.rootUrl('x/notification-center/notifications');
+      page.title = 'Open notification center'; page.setAttribute('aria-label', page.title); page.append(icon('open_in_new'));
+      side.append(grow, page, this.button('close', 'Close', () => this.dispatchEvent(new Event('close'))));
+      // Following a link (a change or the full page) leaves the panel; let the router see the click first.
+      layout.onclick = e => {if ((e.target as Element).closest('a')) setTimeout(() => this.dispatchEvent(new Event('close')));};
     }
     const panel = document.createElement('main'); panel.className = 'panel';
     layout.append(side, panel);
