@@ -36,7 +36,7 @@ support or a published release. See [compatibility](docs/compatibility.md).
 The bell uses the `header-top-right` endpoint. It exists in the Gerrit source of every supported
 series (3.12–3.14) but is not in the documented endpoint list, so re-check it on each Gerrit upgrade.
 Gerrit hides it on mobile widths; use `/x/notification-center/notifications` directly there.
-No shadow-root traversal, MutationObserver or Core DOM manipulation. The quick popup is deferred.
+No shadow-root traversal, MutationObserver or Core DOM manipulation.
 Real 3.14.4 browser captures are retained with the qualification receipts; no screenshot
 assets have been published in this repository.
 

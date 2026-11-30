@@ -495,14 +495,18 @@ test('selecting by keyboard keeps focus on the checkbox',async()=>{
 
 test('bell opens a compact dropdown or drawer per preference, or keeps the page link',async()=>{
   const count={unread:3,pollSeconds:45,bell:'dropdown'};
-  const {w,plugin}=await harness({count});
+  const {w,plugin,calls}=await harness({count});
   const panel=()=>w.document.querySelector('notification-center-screen[compact]');
   const click=(a,init={})=>{const e=new w.MouseEvent('click',{bubbles:true,cancelable:true,composed:true,...init});a.dispatchEvent(e);return e;};
   try {
     const b=w.document.createElement('notification-center-bell');b.plugin=plugin;w.document.body.append(b);await settle();
     const link=()=>b.shadowRoot.querySelector('a.bell');
-    assert.ok(click(link()).defaultPrevented);await settle();
+    const counts=()=>calls.filter(c=>c[1]?.includes('count=true')).length, before=counts();
+    assert.ok(click(link()).defaultPrevented);
+    assert.equal(w.document.activeElement,panel(),'keyboard focus moves into the panel while it loads');
+    await settle();
     assert.equal(panel().getAttribute('compact'),'dropdown');
+    assert.equal(counts(),before,'the panel reuses the bell count');
     assert.equal(link().getAttribute('aria-expanded'),'true');
     const root=panel().shadowRoot;
     assert.match(root.textContent,/Mentioned/,'same inbox content as the page');
@@ -518,6 +522,9 @@ test('bell opens a compact dropdown or drawer per preference, or keeps the page 
     assert.equal(panel().getAttribute('compact'),'drawer');
     btn(panel().shadowRoot,'Close').click();
     assert.equal(panel(),null);
+    assert.equal(b.shadowRoot.activeElement,link(),'Close returns focus to the bell');
+    // happy-dom 21 throws in ShadowRoot.activeElement while focus sits in another shadow root.
+    link().blur();
     click(link());await settle();
     w.document.body.dispatchEvent(new w.PointerEvent('pointerdown',{bubbles:true,composed:true}));
     assert.equal(panel(),null,'outside click closes');
@@ -525,5 +532,27 @@ test('bell opens a compact dropdown or drawer per preference, or keeps the page 
     assert.ok(!click(link()).defaultPrevented);
     assert.equal(link().getAttribute('aria-haspopup'),null);
     assert.equal(panel(),null);
+  } finally {await w.happyDOM.close();}
+});
+
+test('panel keeps its scroll on refresh and still updates the bell when closed mid-save',async()=>{
+  const {w,plugin,calls,hold}=await harness({stateful:true});
+  try {
+    const b=w.document.createElement('notification-center-bell');b.plugin=plugin;w.document.body.append(b);await settle();
+    b.shadowRoot.querySelector('a.bell').click();await settle();
+    const p=w.document.querySelector('notification-center-screen[compact]');
+    const list=()=>p.shadowRoot.querySelector('.list');
+    Object.defineProperty(w.HTMLElement.prototype,'scrollTop',{configurable:true,get(){return this._st??0;},set(v){this._st=v;}});
+    list().scrollTop=120;
+    btn(p.shadowRoot,'Refresh').click();await settle();
+    assert.equal(list().scrollTop,120,'same folder and page keep the scroll position');
+    let changed=0;w.document.addEventListener('notification-center-changed',()=>changed++);
+    const release=hold();
+    btn(p.shadowRoot,'Mark as read').click();
+    w.document.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape'}));
+    assert.equal(w.document.querySelector('notification-center-screen[compact]'),null);
+    await settle();release();await settle();
+    assert.ok(calls.some(c=>c[2]?.action==='read'));
+    assert.equal(changed,1,'a save that finishes after closing still refreshes the bell');
   } finally {await w.happyDOM.close();}
 });

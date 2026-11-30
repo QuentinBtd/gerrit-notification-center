@@ -84,6 +84,9 @@ class Inbox extends HTMLElement {
   private prefs?: Prefs;
   private bellMode: BellMode = 'dropdown';
   private panel?: Inbox; // the bell's open dropdown or drawer
+  private count?: Count; // the bell's latest count, shared with its panel
+  private countFrom?: () => Count | undefined; // set on the panel: reuse the bell's count
+  private renderedView = ''; // folder/filter/page of the last render, to keep the list's scroll
   // Set on the panel instance: 'dropdown' or 'drawer'.
   private get compact(): string | null {return this.getAttribute('compact');}
   constructor() {super(); this.attachShadow({mode: 'open'});}
@@ -110,8 +113,7 @@ class Inbox extends HTMLElement {
     if (this.panel && !path.includes(this.panel) && !path.includes(this)) this.closePanel();
   };
   private readonly closeOnEscape = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || !this.panel) return;
-    this.closePanel(); this.shadowRoot!.querySelector<HTMLElement>('.bell')?.focus();
+    if (e.key === 'Escape' && this.panel) this.closePanel(true);
   };
   private togglePanel() {
     if (this.panel) {this.closePanel(); return;}
@@ -123,19 +125,24 @@ class Inbox extends HTMLElement {
       const r = this.getBoundingClientRect();
       panel.style.top = `${r.bottom + 4}px`; panel.style.right = `${Math.max(8, innerWidth - r.right)}px`;
     }
-    panel.addEventListener('close', () => this.closePanel());
+    // The Close button returns focus to the bell; following a link does not.
+    panel.addEventListener('close', e => this.closePanel((e as CustomEvent).detail === 'button'));
+    panel.countFrom = () => this.count;
+    // Focus the dialog itself: its buttons are disabled while the first page loads.
+    panel.tabIndex = -1;
     panel.plugin = this.plugin!;
     // In <body>, not in the header: the header's overflow/stacking must not clip the panel.
     this.panel = panel; document.body.append(panel);
     document.addEventListener('pointerdown', this.closeOnOutside);
     document.addEventListener('keydown', this.closeOnEscape);
-    this.render(); panel.shadowRoot!.querySelector<HTMLElement>('button')?.focus();
+    this.render(); panel.focus();
   }
-  private closePanel() {
+  private closePanel(focusBell = false) {
     this.panel?.remove(); this.panel = undefined;
     document.removeEventListener('pointerdown', this.closeOnOutside);
     document.removeEventListener('keydown', this.closeOnEscape);
     if (this.isConnected) this.render();
+    if (focusBell) this.shadowRoot!.querySelector<HTMLElement>('.bell')?.focus();
   }
   private rootUrl(relative: string): string {
     const gerritRoot = new URL('../../', this.plugin!.url());
@@ -155,7 +162,8 @@ class Inbox extends HTMLElement {
       if (generation !== this.generation || !this.isConnected) return;
       this.loggedIn = loggedIn;
       if (!loggedIn) {this.rows = []; this.unread = 0; this.message = 'Sign in to view notifications.'; return;}
-      const count = await api.get<Count>(path + '?count=true');
+      // An open panel reuses its bell's count: one count query per poll, not two.
+      const count = this.countFrom?.() ?? await api.get<Count>(path + '?count=true');
       let page: Page | undefined;
       if (this.bellOnly) await this.notifyBrowser(api, count);
       else if (this.state === 'settings') this.prefs ??= await api.get<Prefs>(prefsPath);
@@ -173,6 +181,7 @@ class Inbox extends HTMLElement {
       }
       if (generation !== this.generation || !this.isConnected) return;
       this.unread = count.unread; this.bellMode = count.bell ?? 'dropdown';
+      if (this.bellOnly) {this.count = count; if (this.panel) {this.panel.unread = count.unread; this.panel.render();}}
       this.poll = Math.min(3600, Math.max(30, count.pollSeconds || 45)) * 1000;
       // A page emptied by Done/archive steps back instead of showing an empty page.
       if (page && !page.items.length && this.pageIndex > 0) {this.pageIndex--; this.stale = true;}
@@ -202,8 +211,8 @@ class Inbox extends HTMLElement {
       const payload = Array.isArray(target) ? {action, ids: target} : target === undefined ? {action} : {action, id: target};
       const response = await this.plugin.restApi().fetch('POST', path, payload);
       if (!response.ok) throw new Error('Unable to save notification');
+      announceChange(); // also when the panel was closed while saving: the bell must recount
       if (generation !== this.generation || !this.isConnected) return;
-      announceChange();
       if (Array.isArray(target)) this.selected.clear();
       this.busy = false; await this.refresh();
     } catch {
@@ -321,6 +330,10 @@ class Inbox extends HTMLElement {
     const root = this.shadowRoot!;
     // Rendering rebuilds the DOM: keep keyboard focus on the same selection checkbox.
     const focusKey = (root.activeElement as HTMLElement | null)?.dataset?.focus;
+    // Re-rendering the same folder, filter and page keeps the list where the reader left it.
+    const view = `${this.state}|${this.type}|${this.pageIndex}`, sameView = view === this.renderedView;
+    const scrollTop = sameView ? root.querySelector('.list')?.scrollTop ?? 0 : 0;
+    this.renderedView = view;
     root.replaceChildren();
     const style = document.createElement('style');
     style.textContent = `
@@ -370,6 +383,7 @@ input[type=checkbox]{margin:0;flex:none}
 .bell:focus-visible{outline:2px solid var(--link-color,#1967d2);outline-offset:-2px}
 .bell gr-icon{font-size:24px}
 .badge{position:absolute;top:4px;right:2px;min-width:16px;padding:0 3px;box-sizing:border-box;border-radius:8px;background:var(--error-foreground,#d93025);color:#fff;font-size:11px;line-height:16px;text-align:center}
+:host([compact]:focus){outline:none}
 :host([compact]){position:fixed;z-index:1000;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;background:var(--background-color-primary);box-shadow:0 8px 24px rgba(0,0,0,.24)}
 :host([compact=dropdown]){width:min(520px,calc(100vw - 16px));max-height:min(640px,calc(100vh - 72px));border:1px solid var(--border-color);border-radius:8px}
 :host([compact=drawer]){top:0;right:0;bottom:0;width:min(600px,100vw);box-shadow:0 0 0 100vmax rgba(0,0,0,.32)}
@@ -410,7 +424,7 @@ input[type=checkbox]{margin:0;flex:none}
       const grow = document.createElement('span'); grow.className = 'grow'; grow.style.flex = '1';
       const page = document.createElement('a'); page.className = 'link'; page.href = this.rootUrl('x/notification-center/notifications');
       page.title = 'Open notification center'; page.setAttribute('aria-label', page.title); page.append(icon('open_in_new'));
-      side.append(grow, page, this.button('close', 'Close', () => this.dispatchEvent(new Event('close'))));
+      side.append(grow, page, this.button('close', 'Close', () => this.dispatchEvent(new CustomEvent('close', {detail: 'button'}))));
       // Following a link (a change or the full page) leaves the panel; let the router see the click first.
       layout.onclick = e => {if ((e.target as Element).closest('a')) setTimeout(() => this.dispatchEvent(new Event('close')));};
     }
@@ -498,6 +512,7 @@ input[type=checkbox]{margin:0;flex:none}
       if (!this.busy) panel.append(this.button('refresh', 'Retry', () => void this.refresh(), true));
     }
     root.append(layout);
+    const list = root.querySelector('.list'); if (list) list.scrollTop = scrollTop;
     if (focusKey) root.querySelector<HTMLElement>(`[data-focus="${focusKey}"]`)?.focus();
   }
 }
