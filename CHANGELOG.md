@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/QuentinBtd/gerrit-notification-center/compare/v0.2.3...v0.3.0) (2026-11-30)
+
+
+### Features
+
+* open notifications in a dropdown or drawer from the bell ([#35](https://github.com/QuentinBtd/gerrit-notification-center/issues/35)) ([e45b93e](https://github.com/QuentinBtd/gerrit-notification-center/commit/e45b93e0452ce145ae1a4bd247c0bb8e14384f22))
+
 ## [0.2.3](https://github.com/QuentinBtd/gerrit-notification-center/compare/v0.2.2...v0.2.3) (2026-11-21)
 
 
