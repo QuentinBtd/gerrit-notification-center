@@ -18,7 +18,7 @@ async function harness({loggedIn=true,fail=false,failSave=false,fakePolling=fals
   const rows=[{id:2,account_id:7,type:'MENTION',actor:8,project:'<img src=x onerror=alert(1)>',change:12,url:'/c/p/+/12',created_at:100,read_at:null,archived_at:null}];
   const api={getLoggedIn:async()=>loggedIn,get:async url=>{
     calls.push(['get',url]); if(fail) throw Error('private backend detail');
-    if(url.includes('count='))return count;
+    if(url.includes('count='))return {...count}; // a fresh object per response, like real REST
     const account=url.match(/^\/accounts\/(\d+)$/);
     if(account)return account[1]==='8'?{_account_id:8,name:'Ada Lovelace',username:'ada'}:Promise.reject(Error('404'));
     if(url.includes('~preferences'))return JSON.parse(JSON.stringify(prefs));
@@ -526,13 +526,18 @@ test('bell opens a compact dropdown or drawer per preference, or keeps the page 
     // happy-dom 21 throws in ShadowRoot.activeElement while focus sits in another shadow root.
     link().blur();
     click(link());await settle();
-    const under=w.document.createElement('button');let pressed=0;under.onclick=()=>pressed++;w.document.body.append(under);
-    under.dispatchEvent(new w.PointerEvent('pointerdown',{bubbles:true,composed:true}));
-    assert.equal(panel(),null,'outside click closes');
-    under.click();
-    assert.equal(pressed,0,'the click that closes the drawer does not reach the page beneath');
-    under.dispatchEvent(new w.PointerEvent('pointerdown',{bubbles:true,composed:true}));under.click();
-    assert.equal(pressed,1,'later clicks reach the page');
+    const dialog=w.document.querySelector('dialog.notification-center-drawer');
+    assert.ok(dialog.open&&dialog.contains(panel()),'the drawer is a modal dialog: the page beneath is inert');
+    btn(panel().shadowRoot,'Refresh').click(); // busy: every action waits, but Close stays usable
+    assert.equal(btn(panel().shadowRoot,'Close').disabled,false);
+    await settle();
+    dialog.dispatchEvent(new w.MouseEvent('click',{bubbles:true}));
+    assert.equal(panel(),null,'a click on the backdrop closes the drawer');
+    assert.equal(w.document.querySelector('dialog'),null);
+    count.bell='dropdown';b.remove();w.document.body.append(b);await settle();
+    click(link());await settle();
+    w.document.body.dispatchEvent(new w.PointerEvent('pointerdown',{bubbles:true,composed:true}));
+    assert.equal(panel(),null,'outside click closes the dropdown');
     link().focus();w.document.dispatchEvent(new w.Event('notification-center-changed'));await settle();
     assert.equal(b.shadowRoot.activeElement,link(),'a bell re-render keeps keyboard focus');
     link().blur();
@@ -562,5 +567,29 @@ test('panel keeps its scroll on refresh and still updates the bell when closed m
     await settle();release();await settle();
     assert.ok(calls.some(c=>c[2]?.action==='read'));
     assert.equal(changed,1,'a save that finishes after closing still refreshes the bell');
+  } finally {await w.happyDOM.close();}
+});
+
+test('panel keeps focus and the newest count, and its saves refresh the full screen',async()=>{
+  const count={unread:3,pollSeconds:45,bell:'dropdown'};
+  const {w,screen,plugin,hold}=await harness({count,stateful:true});
+  try {
+    const b=w.document.createElement('notification-center-bell');b.plugin=plugin;w.document.body.append(b);await settle();
+    b.shadowRoot.querySelector('a.bell').click();await settle();
+    const p=w.document.querySelector('notification-center-screen[compact]'),r=p.shadowRoot;
+    const deep=()=>{let a=w.document.activeElement;while(a?.shadowRoot?.activeElement)a=a.shadowRoot.activeElement;return a;};
+    r.querySelector('a.title').focus();
+    count.unread=2;w.document.dispatchEvent(new w.Event('notification-center-changed'));await settle();
+    assert.equal(r.querySelector('.side .n').textContent,'2');
+    assert.equal(deep()?.dataset.focus,'change-2','a count update or list refresh keeps focus on the change link');
+    const release=hold();
+    btn(r,'Refresh').click();await settle(); // the list request is held
+    count.unread=1;w.document.dispatchEvent(new w.CustomEvent('notification-center-changed',{detail:p}));await settle();
+    release();await settle();
+    assert.equal(r.querySelector('.side .n').textContent,'1','a slow list response does not roll the count back');
+    assert.ok(screen.shadowRoot.querySelector('.row'));
+    btn(r,'Mark as done').click();await settle();
+    assert.equal(screen.shadowRoot.querySelector('.row'),null,'a save in the panel refreshes the full screen beneath');
+    b.remove(); // closes the panel before teardown, like leaving the page
   } finally {await w.happyDOM.close();}
 });

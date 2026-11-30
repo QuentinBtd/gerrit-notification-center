@@ -27,8 +27,8 @@ const lastSeenKey = 'notification-center-last-browser-id';
 const pageSize = 25;
 // Same-page signal from the Notifications screen to the header bell after a successful change.
 const changedEvent = 'notification-center-changed';
-const announceChange = () => document.dispatchEvent(new Event(changedEvent));
-const swallow = (e: Event) => {e.preventDefault(); e.stopPropagation();};
+// detail: the sending view, which refreshes itself and skips its own event.
+const announceChange = (sender?: HTMLElement) => document.dispatchEvent(new CustomEvent(changedEvent, {detail: sender}));
 // type -> [Material icon, reason label]
 const types: Record<string, [string, string]> = {
   REVIEWER_ADDED: ['person_add', 'Review requested'], MENTION: ['alternate_email', 'Mentioned'],
@@ -88,6 +88,8 @@ class Inbox extends HTMLElement {
   private count?: Count; // the bell's latest count, shared with its panel
   private countFrom?: () => Count | undefined; // set on the panel: reuse the bell's count
   private renderedView = ''; // folder/filter/page of the last render, to keep the list's scroll
+  private dialog?: HTMLDialogElement; // the drawer's modal container
+  private pendingFocus?: string; // focus key to restore once its control is enabled again
   // Set on the panel instance: 'dropdown' or 'drawer'.
   private get compact(): string | null {return this.getAttribute('compact');}
   constructor() {super(); this.attachShadow({mode: 'open'});}
@@ -97,28 +99,23 @@ class Inbox extends HTMLElement {
   }
   get plugin(): PluginApi | undefined {return this.apiPlugin;}
   private readonly sync = () => {if (document.visibilityState !== 'hidden') void this.refresh();};
+  // Another view (bell, panel or full screen) saved a change: show it, unless editing Settings.
+  private readonly onChanged = (e: Event) => {if ((e as CustomEvent).detail !== this && this.state !== 'settings') this.sync();};
   connectedCallback() {
     this.render(); if (this.plugin) void this.refresh();
     // Background tabs throttle the poll timer: catch up as soon as the tab is visible again.
     document.addEventListener('visibilitychange', this.sync);
-    if (this.bellOnly) document.addEventListener(changedEvent, this.sync);
+    document.addEventListener(changedEvent, this.onChanged);
   }
   disconnectedCallback() {
     this.generation++; this.busy = false; this.stale = false; clearTimeout(this.timer);
     document.removeEventListener('visibilitychange', this.sync);
-    document.removeEventListener(changedEvent, this.sync);
+    document.removeEventListener(changedEvent, this.onChanged);
     if (this.panel) this.closePanel();
   }
   private readonly closeOnOutside = (e: Event) => {
     const path = e.composedPath();
-    if (!this.panel || path.includes(this.panel) || path.includes(this)) return;
-    // The drawer's grey backdrop looks inert: closing it must not also click what is beneath.
-    if (this.panel.compact === 'drawer') {
-      document.addEventListener('click', swallow, {capture: true, once: true});
-      // No click followed (a drag): stop swallowing at the next gesture.
-      document.addEventListener('pointerdown', () => document.removeEventListener('click', swallow, true), {capture: true, once: true});
-    }
-    this.closePanel();
+    if (this.panel && !path.includes(this.panel) && !path.includes(this)) this.closePanel();
   };
   private readonly closeOnEscape = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && this.panel) this.closePanel(true);
@@ -140,17 +137,37 @@ class Inbox extends HTMLElement {
     panel.tabIndex = -1;
     panel.plugin = this.plugin!;
     // In <body>, not in the header: the header's overflow/stacking must not clip the panel.
-    this.panel = panel; document.body.append(panel);
-    document.addEventListener('pointerdown', this.closeOnOutside);
+    this.panel = panel;
+    if (this.bellMode === 'drawer') {
+      // A modal dialog makes the dimmed page inert, for the pointer and the keyboard alike.
+      const dialog = this.dialog = document.createElement('dialog'); dialog.className = 'notification-center-drawer';
+      const style = document.createElement('style');
+      style.textContent = '.notification-center-drawer{padding:0;border:0;margin:0;background:none;max-width:none;max-height:none;overflow:visible}'
+        + '.notification-center-drawer::backdrop{background:rgba(0,0,0,.32)}';
+      dialog.append(style, panel);
+      dialog.addEventListener('cancel', e => e.preventDefault()); // Escape: closeOnEscape restores focus
+      dialog.addEventListener('click', e => {if (e.target === dialog) this.closePanel(true);}); // the backdrop
+      document.body.append(dialog); dialog.showModal();
+    } else {
+      document.body.append(panel);
+      document.addEventListener('pointerdown', this.closeOnOutside);
+    }
     document.addEventListener('keydown', this.closeOnEscape);
     this.render(); panel.focus();
   }
   private closePanel(focusBell = false) {
-    this.panel?.remove(); this.panel = undefined;
+    (this.dialog ?? this.panel)?.remove(); this.panel = this.dialog = undefined;
     document.removeEventListener('pointerdown', this.closeOnOutside);
     document.removeEventListener('keydown', this.closeOnEscape);
     if (this.isConnected) this.render();
     if (focusBell) this.shadowRoot!.querySelector<HTMLElement>('.bell')?.focus();
+  }
+  // Updates the Inbox badge without a full render, which would drop keyboard focus.
+  private setUnread(n: number) {
+    if (n === this.unread) return;
+    this.unread = n;
+    const badge = this.shadowRoot!.querySelector('.side .n');
+    if (badge && n) badge.textContent = String(n); else this.render();
   }
   private rootUrl(relative: string): string {
     const gerritRoot = new URL('../../', this.plugin!.url());
@@ -188,8 +205,9 @@ class Inbox extends HTMLElement {
         });
       }
       if (generation !== this.generation || !this.isConnected) return;
-      this.unread = count.unread; this.bellMode = count.bell ?? 'dropdown';
-      if (this.bellOnly) {this.count = count; if (this.panel) {this.panel.unread = count.unread; this.panel.render();}}
+      // A panel takes the bell's count now, not the one read before its slower list request.
+      this.unread = (this.countFrom?.() ?? count).unread; this.bellMode = count.bell ?? 'dropdown';
+      if (this.bellOnly) {this.count = count; this.panel?.setUnread(count.unread);}
       this.poll = Math.min(3600, Math.max(30, count.pollSeconds || 45)) * 1000;
       // A page emptied by Done/archive steps back instead of showing an empty page.
       if (page && !page.items.length && this.pageIndex > 0) {this.pageIndex--; this.stale = true;}
@@ -219,7 +237,7 @@ class Inbox extends HTMLElement {
       const payload = Array.isArray(target) ? {action, ids: target} : target === undefined ? {action} : {action, id: target};
       const response = await this.plugin.restApi().fetch('POST', path, payload);
       if (!response.ok) throw new Error('Unable to save notification');
-      announceChange(); // also when the panel was closed while saving: the bell must recount
+      announceChange(this); // also when the panel was closed while saving: the bell must recount
       if (generation !== this.generation || !this.isConnected) return;
       if (Array.isArray(target)) this.selected.clear();
       this.busy = false; await this.refresh();
@@ -236,7 +254,7 @@ class Inbox extends HTMLElement {
       const response = await this.plugin!.restApi().fetch('POST', path, {action: 'read', id: n.id});
       if (!response.ok) throw new Error('Unable to save notification');
       n.read_at = Date.now();
-      announceChange(); // also when opening the Change already navigated away from this screen
+      announceChange(this); // also when opening the Change already navigated away from this screen
       if (this.isConnected) {this.render(); void this.refresh();}
     } catch {
       if (this.isConnected) {this.message = 'Unable to save. Retry or refresh notifications.'; this.render();}
@@ -274,7 +292,7 @@ class Inbox extends HTMLElement {
       // 400 carries our own validation text (e.g. an invalid query); other failures stay generic.
       if (response.status === 400) this.message = (await response.text()).trim();
       else if (!response.ok) throw new Error('save failed');
-      else {this.prefs = await this.plugin!.restApi().get<Prefs>(prefsPath); this.message = 'Saved.'; announceChange();}
+      else {this.prefs = await this.plugin!.restApi().get<Prefs>(prefsPath); this.message = 'Saved.'; announceChange(this);}
     } catch {
       this.message = 'Unable to save settings. Retry or check your session.';
     } finally {this.busy = false; if (this.isConnected) this.render();}
@@ -332,12 +350,17 @@ class Inbox extends HTMLElement {
   private button(name: string, label: string, action: () => void, text = false): HTMLButtonElement {
     const b = document.createElement('button'); b.append(icon(name)); b.title = label;
     b.setAttribute('aria-label', label); if (text) b.append(label);
-    b.disabled = this.busy; b.onclick = action; return b;
+    b.dataset.focus = label; b.disabled = this.busy; b.onclick = action; return b;
   }
   private render() {
     const root = this.shadowRoot!;
     // Rendering rebuilds the DOM: keep keyboard focus on the same selection checkbox.
-    const focusKey = (root.activeElement as HTMLElement | null)?.dataset?.focus;
+    // While loading, controls are disabled and focus falls to <body>: keep the key until they're back.
+    let deep = document.activeElement; // walk down: happy-dom's ShadowRoot.activeElement throws across roots
+    while (deep?.shadowRoot?.activeElement) deep = deep.shadowRoot.activeElement;
+    const active = deep && root.contains(deep) ? deep as HTMLElement : null;
+    const lost = !document.activeElement || document.activeElement === document.body;
+    const focusKey = active?.dataset?.focus ?? (lost ? this.pendingFocus : undefined);
     // Re-rendering the same folder, filter and page keeps the list where the reader left it.
     const view = `${this.state}|${this.type}|${this.pageIndex}`, sameView = view === this.renderedView;
     const scrollTop = sameView ? root.querySelector('.list')?.scrollTop ?? 0 : 0;
@@ -394,7 +417,7 @@ input[type=checkbox]{margin:0;flex:none}
 :host([compact]:focus){outline:none}
 :host([compact]){position:fixed;z-index:1000;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;background:var(--background-color-primary);box-shadow:0 8px 24px rgba(0,0,0,.24)}
 :host([compact=dropdown]){width:min(520px,calc(100vw - 16px));max-height:min(640px,calc(100vh - 72px));border:1px solid var(--border-color);border-radius:8px}
-:host([compact=drawer]){top:0;right:0;bottom:0;width:min(600px,100vw);box-shadow:0 0 0 100vmax rgba(0,0,0,.32)}
+:host([compact=drawer]){top:0;right:0;bottom:0;width:min(600px,100vw)}
 /* Only the list scrolls: tabs and toolbar stay above it. */
 :host([compact]) .layout{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;gap:0;margin:0;padding:0;max-width:none}
 :host([compact]) .side{flex-direction:row;align-items:center;padding:6px 8px;border-bottom:1px solid var(--border-color)}
@@ -432,8 +455,10 @@ input[type=checkbox]{margin:0;flex:none}
     if (this.compact) {
       const grow = document.createElement('span'); grow.className = 'grow'; grow.style.flex = '1';
       const page = document.createElement('a'); page.className = 'link'; page.href = this.rootUrl('x/notification-center/notifications');
-      page.title = 'Open notification center'; page.setAttribute('aria-label', page.title); page.append(icon('open_in_new'));
-      side.append(grow, page, this.button('close', 'Close', () => this.dispatchEvent(new CustomEvent('close', {detail: 'button'}))));
+      page.dataset.focus = 'open-page'; page.title = 'Open notification center'; page.setAttribute('aria-label', page.title); page.append(icon('open_in_new'));
+      const close = this.button('close', 'Close', () => this.dispatchEvent(new CustomEvent('close', {detail: 'button'})));
+      close.disabled = false; // closing is safe even while a request is pending
+      side.append(grow, page, close);
       // Following a link (a change or the full page) leaves the panel; let the router see the click first.
       layout.onclick = e => {if ((e.target as Element).closest('a')) setTimeout(() => this.dispatchEvent(new Event('close')));};
     }
@@ -444,7 +469,7 @@ input[type=checkbox]{margin:0;flex:none}
       const bar = document.createElement('div'); bar.className = 'bar';
       const type = document.createElement('select'); type.setAttribute('aria-label', 'Event type');
       for (const value of ['', ...Object.keys(types)]) {const o = document.createElement('option'); o.value = value; o.textContent = value ? types[value][1] : 'All types'; type.append(o);}
-      type.value = this.type; type.disabled = this.busy;
+      type.value = this.type; type.disabled = this.busy; type.dataset.focus = 'type';
       type.onchange = () => {this.type = type.value; this.resetPaging(); void this.refresh();};
       const grow = document.createElement('span'); grow.className = 'grow';
       const all = document.createElement('input'); all.type = 'checkbox'; all.setAttribute('aria-label', 'Select all on this page'); all.dataset.focus = 'select-all';
@@ -495,7 +520,7 @@ input[type=checkbox]{margin:0;flex:none}
         const [kindIcon, reason] = types[n.type] ?? ['notifications', n.type];
         const kind = icon(kindIcon); kind.className = 'kind'; kind.title = reason;
         const main = document.createElement('div'); main.className = 'main';
-        const a = document.createElement('a'); a.className = 'title'; a.dataset.change = String(n.change);
+        const a = document.createElement('a'); a.className = 'title'; a.dataset.change = String(n.change); a.dataset.focus = `change-${n.id}`;
         if (/^\/c\//.test(n.url)) a.href = this.rootUrl(n.url);
         a.textContent = `${n.project} #${n.change}`;
         if (!n.read_at) a.onclick = () => void this.markOpened(n);
@@ -512,6 +537,7 @@ input[type=checkbox]{margin:0;flex:none}
             : this.button('bookmark_add', 'Save', () => void this.action('save', n.id)),
           n.archived_at ? this.button('move_to_inbox', 'Move to inbox', () => void this.action('unarchive', n.id))
             : this.button('check', 'Mark as done', () => void this.action('archive', n.id)));
+        for (const x of actions.querySelectorAll<HTMLElement>('button')) x.dataset.focus += `-${n.id}`; // one key per row
         row.append(pick, dot, kind, main, when, actions); list.append(row);
       }
       if (!this.rows.length) {const e = document.createElement('p'); e.className = 'empty'; e.setAttribute('role', 'status'); e.textContent = this.busy ? 'Loading…' : this.message || 'All caught up!'; list.append(e);}
@@ -522,7 +548,9 @@ input[type=checkbox]{margin:0;flex:none}
     }
     root.append(layout);
     const list = root.querySelector('.list'); if (list) list.scrollTop = scrollTop;
-    if (focusKey) root.querySelector<HTMLElement>(`[data-focus="${focusKey}"]`)?.focus();
+    this.pendingFocus = undefined;
+    const target = focusKey ? root.querySelector<HTMLElement & {disabled?: boolean}>(`[data-focus="${focusKey}"]`) : null;
+    if (target?.disabled) this.pendingFocus = focusKey; else target?.focus();
   }
 }
 class Bell extends Inbox {protected override bellOnly = true;}

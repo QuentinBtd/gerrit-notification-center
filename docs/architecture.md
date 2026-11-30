@@ -90,7 +90,9 @@ Message-ID is the event digest plus recipient. A failing channel never interrupt
 for the remaining recipients.
 Schema 6 adds the per-account `bell` preference (`dropdown` by default, `drawer`, `page`); 5 was
 never released. The bell reads it from the count response. A dropdown or drawer is a
-`notification-center-screen` in compact mode appended to `<body>`, so the header cannot clip it.
+`notification-center-screen` in compact mode appended to `<body>`, so the header cannot clip it;
+the drawer sits in a modal `<dialog>`, which makes the page beneath inert. A save in any view
+(bell, panel, full screen) refreshes the others.
 Browser notifications are client-side: the bell compares the newest unread ID with the last one
 shown in this browser (localStorage; a missing key sets a starting point, possibly 0) and fetches
 at most 10 new unread rows. The stored ID advances only after they were shown, so a failed fetch
