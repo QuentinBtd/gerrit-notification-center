@@ -18,7 +18,7 @@ async function harness({loggedIn=true,fail=false,failSave=false,fakePolling=fals
   const rows=[{id:2,account_id:7,type:'MENTION',actor:8,project:'<img src=x onerror=alert(1)>',change:12,url:'/c/p/+/12',created_at:100,read_at:null,archived_at:null}];
   const api={getLoggedIn:async()=>loggedIn,get:async url=>{
     calls.push(['get',url]); if(fail) throw Error('private backend detail');
-    if(url.includes('count='))return count;
+    if(url.includes('count='))return {...count}; // a fresh object per response, like real REST
     const account=url.match(/^\/accounts\/(\d+)$/);
     if(account)return account[1]==='8'?{_account_id:8,name:'Ada Lovelace',username:'ada'}:Promise.reject(Error('404'));
     if(url.includes('~preferences'))return JSON.parse(JSON.stringify(prefs));
@@ -203,7 +203,7 @@ test('opening an unread notification during a pending refresh still marks it rea
 });
 
 test('Settings tab edits delivery channels and query subscriptions without polling',async()=>{
-  const {w,screen,calls,timers}=await harness({fakePolling:true,prefs:{email:false,browser:false,subscriptions:[{query:'project:a',types:['MERGED']}]}});
+  const {w,screen,calls,timers}=await harness({fakePolling:true,prefs:{email:false,browser:false,bell:'dropdown',subscriptions:[{query:'project:a',types:['MERGED']}]}});
   const root=screen.shadowRoot;
   try {
     btn(root,'Settings').click();await settle();
@@ -212,6 +212,8 @@ test('Settings tab edits delivery channels and query subscriptions without polli
     assert.equal(root.querySelector('input[aria-label="Subscription query"]').value,'project:a');
     assert.match(root.textContent,/Gerrit watched projects/);
     root.querySelector('label input[type=checkbox]').click(); // Email
+    assert.ok(root.querySelector('input[name=bell][value=dropdown]').checked,'dropdown by default');
+    root.querySelector('input[name=bell][value=drawer]').click();
     btn(root,'Add subscription').click();
     const queries=root.querySelectorAll('input[aria-label="Subscription query"]');
     queries[1].value='bad';queries[1].dispatchEvent(new w.Event('input'));
@@ -222,6 +224,7 @@ test('Settings tab edits delivery channels and query subscriptions without polli
     btn(root,'Save settings').click();await settle();
     const put=calls.filter(c=>c[0]==='put').at(-1)[2];
     assert.equal(put.email,true);
+    assert.equal(put.bell,'drawer');
     assert.deepEqual(put.subscriptions[1],{query:'project:^team/.* branch:main',types:['NEW_CHANGE','PATCHSET','COMMENT','MERGED','ABANDONED']});
     assert.match(root.textContent,/Saved\./);
     btn(root,'Remove subscription').click();
@@ -487,5 +490,148 @@ test('selecting by keyboard keeps focus on the checkbox',async()=>{
       assert.equal(root.activeElement?.getAttribute('aria-label'),label,'focus kept: '+label);
       assert.equal(root.activeElement.checked,checked);
     }
+  } finally {await w.happyDOM.close();}
+});
+
+test('bell opens a compact dropdown or drawer per preference, or keeps the page link',async()=>{
+  const count={unread:3,pollSeconds:45,bell:'dropdown'};
+  const {w,plugin,calls}=await harness({count});
+  const panel=()=>w.document.querySelector('notification-center-screen[compact]');
+  const click=(a,init={})=>{const e=new w.MouseEvent('click',{bubbles:true,cancelable:true,composed:true,...init});a.dispatchEvent(e);return e;};
+  try {
+    const b=w.document.createElement('notification-center-bell');b.plugin=plugin;w.document.body.append(b);await settle();
+    const link=()=>b.shadowRoot.querySelector('a.bell');
+    const counts=()=>calls.filter(c=>c[1]?.includes('count=true')).length, before=counts();
+    assert.ok(click(link()).defaultPrevented);
+    assert.equal(w.document.activeElement,panel(),'keyboard focus moves into the panel while it loads');
+    await settle();
+    assert.equal(panel().getAttribute('compact'),'dropdown');
+    assert.equal(counts(),before,'the panel reuses the bell count');
+    assert.equal(link().getAttribute('aria-expanded'),'true');
+    const root=panel().shadowRoot;
+    assert.match(root.textContent,/Mentioned/,'same inbox content as the page');
+    assert.equal(btn(root,'Settings'),null);
+    assert.equal(root.querySelector('a[aria-label="Open notification center"]').href,'https://review.example.org/gerrit/x/notification-center/notifications');
+    w.document.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape'}));
+    assert.equal(panel(),null);
+    assert.equal(link().getAttribute('aria-expanded'),'false');
+    assert.ok(!click(link(),{ctrlKey:true}).defaultPrevented,'modified click opens the page');
+    assert.equal(panel(),null);
+    count.bell='drawer';b.remove();w.document.body.append(b);await settle();
+    click(link());await settle();
+    assert.equal(panel().getAttribute('compact'),'drawer');
+    btn(panel().shadowRoot,'Close').click();
+    assert.equal(panel(),null);
+    assert.equal(b.shadowRoot.activeElement,link(),'Close returns focus to the bell');
+    // happy-dom 21 throws in ShadowRoot.activeElement while focus sits in another shadow root.
+    link().blur();
+    click(link());await settle();
+    const dialog=w.document.querySelector('dialog.notification-center-drawer');
+    assert.ok(dialog.open&&dialog.contains(panel()),'the drawer is a modal dialog: the page beneath is inert');
+    assert.equal(dialog.getAttribute('aria-label'),'Notifications');
+    assert.equal(panel().getAttribute('role'),null,'one dialog role, on the <dialog>');
+    btn(panel().shadowRoot,'Refresh').click(); // busy: every action waits, but Close stays usable
+    assert.equal(btn(panel().shadowRoot,'Close').disabled,false);
+    await settle();
+    dialog.dispatchEvent(new w.MouseEvent('click',{bubbles:true}));
+    assert.equal(panel(),null,'a click on the backdrop closes the drawer');
+    assert.equal(w.document.querySelector('dialog'),null);
+    click(link());await settle();
+    w.document.querySelector('dialog').dispatchEvent(new w.Event('cancel',{cancelable:true}));
+    assert.equal(panel(),null,'a native dismiss request closes the drawer');
+    assert.equal(w.document.querySelector('dialog'),null);
+    count.bell='dropdown';b.remove();w.document.body.append(b);await settle();
+    click(link());await settle();
+    w.document.addEventListener('click',e=>e.preventDefault(),{capture:true,once:true}); // no real navigation
+    panel().shadowRoot.querySelector('a.title').dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,composed:true,ctrlKey:true}));
+    await settle();
+    assert.ok(panel(),'Ctrl-click on a change opens a background tab and keeps the panel');
+    w.document.body.dispatchEvent(new w.PointerEvent('pointerdown',{bubbles:true,composed:true}));
+    assert.equal(panel(),null,'outside click closes the dropdown');
+    link().focus();w.document.dispatchEvent(new w.Event('notification-center-changed'));await settle();
+    assert.equal(b.shadowRoot.activeElement,link(),'a bell re-render keeps keyboard focus');
+    link().blur();
+    count.bell='page';b.remove();w.document.body.append(b);await settle();
+    assert.ok(!click(link()).defaultPrevented);
+    assert.equal(link().getAttribute('aria-haspopup'),null);
+    assert.equal(panel(),null);
+  } finally {await w.happyDOM.close();}
+});
+
+test('panel keeps its scroll on refresh and still updates the bell when closed mid-save',async()=>{
+  const {w,plugin,calls,hold}=await harness({stateful:true});
+  try {
+    const b=w.document.createElement('notification-center-bell');b.plugin=plugin;w.document.body.append(b);await settle();
+    b.shadowRoot.querySelector('a.bell').click();await settle();
+    const p=w.document.querySelector('notification-center-screen[compact]');
+    const list=()=>p.shadowRoot.querySelector('.list');
+    Object.defineProperty(w.HTMLElement.prototype,'scrollTop',{configurable:true,get(){return this._st??0;},set(v){this._st=v;}});
+    list().scrollTop=120;
+    btn(p.shadowRoot,'Refresh').click();await settle();
+    assert.equal(list().scrollTop,120,'same folder and page keep the scroll position');
+    let changed=0;w.document.addEventListener('notification-center-changed',()=>changed++);
+    const release=hold();
+    btn(p.shadowRoot,'Mark as read').click();
+    w.document.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape'}));
+    assert.equal(w.document.querySelector('notification-center-screen[compact]'),null);
+    await settle();release();await settle();
+    assert.ok(calls.some(c=>c[2]?.action==='read'));
+    assert.equal(changed,1,'a save that finishes after closing still refreshes the bell');
+  } finally {await w.happyDOM.close();}
+});
+
+test('panel keeps focus and the newest count, and its saves refresh the full screen',async()=>{
+  const count={unread:3,pollSeconds:45,bell:'dropdown'};
+  const {w,screen,plugin,hold}=await harness({count,stateful:true});
+  try {
+    const b=w.document.createElement('notification-center-bell');b.plugin=plugin;w.document.body.append(b);await settle();
+    b.shadowRoot.querySelector('a.bell').click();await settle();
+    const p=w.document.querySelector('notification-center-screen[compact]'),r=p.shadowRoot;
+    const deep=()=>{let a=w.document.activeElement;while(a?.shadowRoot?.activeElement)a=a.shadowRoot.activeElement;return a;};
+    r.querySelector('a.title').focus();
+    count.unread=2;w.document.dispatchEvent(new w.Event('notification-center-changed'));await settle();
+    assert.equal(r.querySelector('.side .n').textContent,'2');
+    assert.equal(deep()?.dataset.focus,'change-2','a count update or list refresh keeps focus on the change link');
+    const release=hold();
+    btn(r,'Refresh').click();await settle(); // the list request is held
+    count.unread=1;w.document.dispatchEvent(new w.CustomEvent('notification-center-changed',{detail:p}));await settle();
+    release();await settle();
+    assert.equal(r.querySelector('.side .n').textContent,'1','a slow list response does not roll the count back');
+    const mark=r.querySelector('[data-focus="read-2"]');mark.focus();mark.click();await settle();
+    assert.equal(btn(r,'Mark as unread').dataset.focus,'read-2');
+    assert.equal(deep()?.dataset.focus,'read-2','focus stays on the toggled button after the save');
+    assert.ok(screen.shadowRoot.querySelector('.row'));
+    btn(r,'Mark as done').click();await settle();
+    assert.equal(screen.shadowRoot.querySelector('.row'),null,'a save in the panel refreshes the full screen beneath');
+    const again=hold(),refresh=btn(r,'Refresh');refresh.focus();refresh.click();await settle();
+    assert.ok(btn(r,'Refresh').disabled,'loading: the focused control is disabled');
+    again();await settle();
+    assert.equal(deep()?.dataset.focus,'Refresh','focus returns once the control is enabled again');
+    const focusOpts=[],focus=w.HTMLElement.prototype.focus;
+    w.HTMLElement.prototype.focus=function(o){focusOpts.push(o);return focus.call(this,o);};
+    count.unread=0;btn(r,'Refresh').click();await settle(); // another tab read everything
+    assert.equal(r.querySelector('.side .n'),null,'panel Refresh also recounts');
+    assert.equal(b.shadowRoot.querySelector('.badge'),null);
+    assert.ok(focusOpts.length&&focusOpts.every(o=>o?.preventScroll),'restoring focus never scrolls the list');
+    w.HTMLElement.prototype.focus=focus;
+    b.remove(); // closes the panel before teardown, like leaving the page
+  } finally {await w.happyDOM.close();}
+});
+
+test('removing a subscription by keyboard focuses the one now in its place',async()=>{
+  const subs=['a','b','c'].map(q=>({query:'project:'+q,types:['MERGED']}));
+  const {w,screen}=await harness({prefs:{email:false,browser:false,bell:'dropdown',subscriptions:subs}});
+  const root=screen.shadowRoot;
+  const queries=()=>[...root.querySelectorAll('input[aria-label="Subscription query"]')].map(q=>q.value);
+  try {
+    btn(root,'Settings').click();await settle();
+    const removes=()=>root.querySelectorAll('button[aria-label="Remove subscription"]');
+    removes()[1].focus();removes()[1].click();
+    assert.deepEqual(queries(),['project:a','project:c']);
+    assert.equal(root.activeElement,removes()[1],'focus moves to the next subscription, not the first');
+    removes()[1].click();
+    assert.equal(root.activeElement,removes()[0],'after the last one, focus moves to the previous');
+    removes()[0].click();
+    assert.equal(root.activeElement,btn(root,'Add subscription'));
   } finally {await w.happyDOM.close();}
 });

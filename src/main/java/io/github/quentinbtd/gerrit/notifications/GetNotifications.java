@@ -47,6 +47,7 @@ public final class GetNotifications implements RestReadView<AccountResource> {
     if (type != null && !EventRouter.TYPES.contains(type))
       throw new BadRequestException("invalid type");
     try {
+      var prefs = count ? service.preferences(account) : null;
       return Response.ok(
           count
               ? Map.of(
@@ -57,7 +58,9 @@ public final class GetNotifications implements RestReadView<AccountResource> {
                   "pollSeconds",
                   settings.pollSeconds,
                   "browser",
-                  service.preferences(account).browser)
+                  prefs.browser,
+                  "bell",
+                  prefs.bell)
               : service.list(account, state, type, before, limit));
     } catch (IllegalArgumentException e) {
       throw new BadRequestException(e.getMessage());

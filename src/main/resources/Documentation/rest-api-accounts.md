@@ -26,7 +26,7 @@ epoch milliseconds and numeric stable IDs.
 GET /accounts/self/@PLUGIN@~notifications?count=true
 ```
 
-Returns `unread`, `latest` (newest visible unread ID, or `0`), `browser` and `pollSeconds`.
+Returns `unread`, `latest` (newest visible unread ID, or `0`), `browser`, `bell` and `pollSeconds`.
 
 ## Update notifications
 
@@ -47,10 +47,11 @@ indistinguishable.
 ```text
 GET /accounts/self/@PLUGIN@~preferences
 PUT /accounts/self/@PLUGIN@~preferences
-{"email": true, "browser": false,
+{"email": true, "browser": false, "bell": "dropdown",
  "subscriptions": [{"query": "project:^team/.*", "types": ["NEW_CHANGE", "MERGED"]}]}
 ```
 
+`bell` is what the header bell opens: `dropdown` (default), `drawer` or `page`.
 Subscription `types` are `NEW_CHANGE`, `PATCHSET`, `COMMENT`, `MERGED`, `ABANDONED`. Queries
 are validated with Gerrit's change query parser (`400` on error); at most 50 subscriptions of
 2048 characters each. Index-only operators that cannot be evaluated on a single change never

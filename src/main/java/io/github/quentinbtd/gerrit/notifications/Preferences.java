@@ -25,5 +25,10 @@ public final class Preferences {
 
   public boolean browser;
 
+  /** What the header bell opens. */
+  public static final Set<String> BELL = Set.of("dropdown", "drawer", "page");
+
+  public String bell = "dropdown";
+
   public List<Subscription> subscriptions = new ArrayList<>();
 }

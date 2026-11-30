@@ -104,6 +104,32 @@ public class StoreTest {
   }
 
   @Test
+  public void schema4PreferencesUpgradeToDropdownBell() throws Exception {
+    String url = "jdbc:h2:" + Files.createTempDirectory("notifications-v4").resolve("inbox");
+    try (var store = new H2Store(url)) {
+      var p = new Preferences();
+      p.email = false;
+      p.browser = true;
+      p.subscriptions = List.of(new Preferences.Subscription("branch:main", List.of("MERGED")));
+      store.savePreferences(7, p);
+    }
+    // Recreate the released schema-4 boundary: an existing row without the bell column.
+    try (var c = java.sql.DriverManager.getConnection(url, "sa", "");
+        var s = c.createStatement()) {
+      s.execute("ALTER TABLE preferences DROP COLUMN bell");
+      s.execute("DELETE FROM schema_version WHERE version>=5");
+    }
+    try (var store = new H2Store(url)) {
+      var read = store.preferences(7);
+      assertEquals("dropdown", read.bell);
+      assertFalse(read.email);
+      assertTrue(read.browser);
+      assertEquals("branch:main", read.subscriptions.get(0).query);
+      assertEquals(List.of("MERGED"), read.subscriptions.get(0).types);
+    }
+  }
+
+  @Test
   public void preferencesRoundTripAndReplaceSubscriptions() throws Exception {
     try (var store = new H2Store("jdbc:h2:mem:preferences")) {
       assertTrue(store.preferences(7).email); // on by default
@@ -118,12 +144,15 @@ public class StoreTest {
       var read = store.preferences(7);
       assertFalse(read.email);
       assertFalse(read.browser);
+      assertEquals("dropdown", read.bell); // default
       assertEquals("project:^team/.*", read.subscriptions.get(0).query);
       assertEquals(List.of("NEW_CHANGE", "MERGED"), read.subscriptions.get(0).types);
       assertEquals(Set.of(7), store.subscriptions().keySet());
       p.subscriptions = List.of(p.subscriptions.get(1));
+      p.bell = "drawer";
       store.savePreferences(7, p);
       assertEquals(1, store.preferences(7).subscriptions.size());
+      assertEquals("drawer", store.preferences(7).bell);
       assertTrue(store.preferences(8).subscriptions.isEmpty());
     }
   }
