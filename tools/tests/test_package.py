@@ -17,7 +17,7 @@ class PackagingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             out = Path(temp) / "plugin.jar"
             with zipfile.ZipFile(out, "w") as jar:
-                fields = {**guard.REQUIRED, "Implementation-Version": "0.0.0", "Gerrit-ApiVersion": "3.14.4"}
+                fields = {**guard.REQUIRED, "Implementation-Version": "v0.0.0", "Gerrit-ApiVersion": "3.14.4"}
                 jar.writestr("META-INF/MANIFEST.MF", "\r\n".join(f"{k}: {v}" for k, v in fields.items()))
                 for name in [
                     "LICENSE",

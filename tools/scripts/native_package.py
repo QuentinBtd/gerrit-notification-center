@@ -30,7 +30,7 @@ def package(out, classes, h2, js, license_file, version, gerrit):
         "Gerrit-ReloadMode": "restart",
         "Gerrit-Module": "io.github.quentinbtd.gerrit.notifications.Module",
         "Gerrit-ApiVersion": gerrit,
-        "Implementation-Version": version,
+        "Implementation-Version": "v" + version,
         "Implementation-Title": "notification-center",
     }
     entries["META-INF/MANIFEST.MF"] = (
