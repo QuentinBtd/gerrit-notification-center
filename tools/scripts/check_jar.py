@@ -18,7 +18,7 @@ def main(path, version, release):
         manifest = dict(line.split(": ", 1) for line in raw.splitlines() if ": " in line)
         for key, value in {
             **REQUIRED,
-            "Implementation-Version": version,
+            "Implementation-Version": "v" + version,
             "Gerrit-ApiVersion": release,
         }.items():
             if manifest.get(key) != value:

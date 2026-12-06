@@ -50,7 +50,8 @@ java_binary(
         "Gerrit-ReloadMode: restart",
         "Gerrit-Module: io.github.quentinbtd.gerrit.notifications.Module",
         "Implementation-Title: notification-center",
-        "Implementation-Version: " + PLUGIN_VERSION,
+        # Shown in the plugin list; "v" matches the core plugins (e.g. v3.14.4).
+        "Implementation-Version: v" + PLUGIN_VERSION,
         "Implementation-URL: https://github.com/QuentinBtd/gerrit-notification-center",
         "Implementation-Vendor: The notification-center Authors",
     ] + select({
