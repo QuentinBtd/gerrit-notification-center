@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/QuentinBtd/gerrit-notification-center/compare/v0.3.0...v0.3.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **build:** prefix the plugin version with "v" in the manifest ([#37](https://github.com/QuentinBtd/gerrit-notification-center/issues/37)) ([9085dd3](https://github.com/QuentinBtd/gerrit-notification-center/commit/9085dd31f79cfe7f31cd2a7a2c1cfaf70bf2b074))
+
 ## [0.3.0](https://github.com/QuentinBtd/gerrit-notification-center/compare/v0.2.3...v0.3.0) (2026-11-30)
 
 
