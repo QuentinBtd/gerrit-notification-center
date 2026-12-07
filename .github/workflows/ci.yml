@@ -26,6 +26,8 @@ jobs:
         with:
           bazel-cache: "false"
       - run: npm ci
+      - name: Frontend tests
+        run: npm test
       - name: Formatting
         run: bash tools/scripts/fmt.sh --check
       - name: prek hooks on all files
@@ -76,7 +78,7 @@ jobs:
           done < <(git rev-list --no-merges "$range" | head -200)
           exit $rc
 
-  unit:
+  unit-series:
     name: Unit tests (Gerrit ${{ matrix.series }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -90,7 +92,6 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: npm ci
-      - run: npm test
       - name: Java unit tests
         env:
           SERIES: ${{ matrix.series }}
@@ -103,6 +104,18 @@ jobs:
           path: bazel-testlogs/**/test.xml
           retention-days: 14
           if-no-files-found: ignore
+
+  # Stable check name for branch protection: green only if every series passed.
+  unit:
+    name: Unit tests
+    needs: unit-series
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULT: ${{ needs.unit-series.result }}
+        run: test "$RESULT" = success
 
   build:
     name: Build

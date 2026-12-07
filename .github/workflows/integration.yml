@@ -30,7 +30,7 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: npm ci && npm test
+      - run: npm ci
       - name: In-process acceptance tests
         env:
           SERIES: ${{ matrix.series }}
