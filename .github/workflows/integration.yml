@@ -31,6 +31,10 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: npm ci
+      # PR and release runs already test the frontend; standalone runs test it once here.
+      - name: Frontend tests
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.series == '3.14'
+        run: npm test
       - name: In-process acceptance tests
         env:
           SERIES: ${{ matrix.series }}

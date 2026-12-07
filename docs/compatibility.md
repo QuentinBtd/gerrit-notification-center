@@ -2,10 +2,10 @@
 
 | Gerrit exact release | Java | Canonical Bazel JAR | Canonical unit cases | Canonical in-process cases | Packaged server / real PolyGerrit |
 | --- | --- | --- | --- | --- | --- |
-| 3.15.0 | 25 (JAR targets Java 21) | passed | 10 passed | 4 passed | pending |
-| 3.14.4 | 21 | passed | 10 passed | 4 passed | focused HTTP/browser/restart passed |
-| 3.13.10 | 21 | passed | 10 passed | 4 passed | pending |
-| 3.12.11 | 21 | passed | 10 passed | 4 passed | pending |
+| 3.15.0 | 25 (JAR targets Java 21) | passed | 23 passed | 12 passed | pending |
+| 3.14.4 | 21 | passed | 23 passed | 12 passed | focused HTTP/browser/restart passed |
+| 3.13.10 | 21 | passed | 23 passed | 12 passed | pending |
+| 3.12.11 | 21 | passed | 23 passed | 12 passed | pending |
 
 3.14 is the priority/reference series. Use one series-specific JAR, not the 3.14 JAR on
 an earlier server. Exact release/source/artifact checksums come from the inspected reference
