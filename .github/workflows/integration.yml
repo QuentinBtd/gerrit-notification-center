@@ -31,6 +31,10 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: npm ci && npm test
+      - name: Unit tests
+        env:
+          SERIES: ${{ matrix.series }}
+        run: bash tools/scripts/test.sh unit "$SERIES"
       - name: In-process acceptance tests
         env:
           SERIES: ${{ matrix.series }}
