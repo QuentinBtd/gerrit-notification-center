@@ -1,5 +1,6 @@
 """Execute real release/verify orchestration with cheap recording gate boundaries."""
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -88,7 +89,9 @@ class ReleaseGatesTest(unittest.TestCase):
         self.assertIn("uses: ./.github/workflows/integration.yml", workflow)
         self.assertIn("needs: [verify, integration]", workflow)
         integration = (ROOT / ".github/workflows/integration.yml").read_text()
-        self.assertIn("series: ['3.12', '3.13', '3.14', '3.15']", integration)
+        self.assertIn("series: ${{ fromJSON(needs.series.outputs.series) }}", integration)
+        releases = json.loads((ROOT / "tools/gerrit-releases.json").read_text())
+        self.assertEqual(sorted(releases["series"]), ["3.12", "3.13", "3.14", "3.15"])
         self.assertIn('bash tools/scripts/test.sh acceptance "$SERIES"', integration)
 
     def test_required_gate_failure_blocks_both_release_modes(self):
