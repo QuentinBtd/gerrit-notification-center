@@ -90,6 +90,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: npm ci
+      - name: Frontend tests (once, series-independent)
+        if: matrix.series == '3.14'
+        run: npm test
       - name: Java unit tests
         env:
           SERIES: ${{ matrix.series }}
@@ -103,25 +106,15 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-  # Stable check name for branch protection: frontend tests plus every Java series.
+  # Stable check name for branch protection: green only if every series (and npm test) passed.
   unit:
     name: Unit tests
     needs: unit-series
     if: always()
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          bazel-cache: "false"
-      - run: npm ci
-      - name: Frontend tests
-        run: npm test
-      - name: Java unit tests (all series)
-        env:
+      - env:
           RESULT: ${{ needs.unit-series.result }}
         run: test "$RESULT" = success
 
