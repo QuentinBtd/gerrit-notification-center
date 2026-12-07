@@ -81,14 +81,14 @@ class ReleaseGatesTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
             [g for g in gates if g.startswith("test ")],
-            ["test unit 3.12", "test unit 3.13", "test unit 3.14"],
+            ["test unit 3.12", "test unit 3.13", "test unit 3.14", "test unit 3.15"],
         )
         self.assertEqual(gates.count("build all"), 1, gates)
         workflow = (ROOT / ".github/workflows/release.yml").read_text()
         self.assertIn("uses: ./.github/workflows/integration.yml", workflow)
         self.assertIn("needs: [verify, integration]", workflow)
         integration = (ROOT / ".github/workflows/integration.yml").read_text()
-        self.assertIn("series: ['3.12', '3.13', '3.14']", integration)
+        self.assertIn("series: ['3.12', '3.13', '3.14', '3.15']", integration)
         self.assertIn('bash tools/scripts/test.sh acceptance "$SERIES"', integration)
 
     def test_required_gate_failure_blocks_both_release_modes(self):

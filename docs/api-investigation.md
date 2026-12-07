@@ -18,7 +18,9 @@ Primary pinned sources used:
 - `https://gerrit.googlesource.com/gerrit/+/v3.14.4/java/com/google/gerrit/json/OutputFormat.java`
 
 The same pinned `pg-plugin-endpoints.txt` and `api/plugin.ts` were fetched for 3.12.11 and
-3.13.10: both expose footer-left and screen(). Actual `javap` contracts and compilation
+3.13.10: both expose footer-left and screen().
+For 3.15.0, `api/plugin.ts` (screen, registerCustomComponent, restApi), `api/rest.ts`
+(getLoggedIn, get, fetch) and `gr-icon` are unchanged; the Polymer global removed in 3.15 is not used. Actual `javap` contracts and compilation
 against each checksum-verified plugin API establish Java surface compatibility; native
 acceptance tests establish tested behavior, not a blanket cross-series binary guarantee.
 
@@ -28,7 +30,7 @@ The 3.14 source contains `header-top-right`, but the pinned public endpoint docu
 does not list it. A source-level implementation detail is not a documented stable plugin
 contract. Public `header-title` decorates content within the home anchor, so an interactive
 bell there would nest links. Decision (revised): the bell uses `header-top-right`, verified present in
-3.12.11, 3.13.10 and 3.14.4 `gr-main-header.ts` between the search box and settings button.
+3.12.11, 3.13.10, 3.14.4 and 3.15.0 `gr-main-header.ts` between the search box and settings button.
 It is source-level, not documented, so it must be re-checked on each Gerrit upgrade.
 
 ## REST and frontend

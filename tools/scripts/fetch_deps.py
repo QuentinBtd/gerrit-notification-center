@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--series", choices=["3.12", "3.13", "3.14"], default="3.14")
+    p.add_argument("--series", choices=["3.12", "3.13", "3.14", "3.15"], default="3.14")
     p.add_argument("--out", type=Path, required=True)
     args = p.parse_args()
     r = json.loads((ROOT / "tools/gerrit-releases.json").read_text())
