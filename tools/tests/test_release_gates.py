@@ -93,6 +93,7 @@ class ReleaseGatesTest(unittest.TestCase):
         # Series discovery must read the tested revision, so older release retries skip newer series.
         discovery = integration.split("  series:\n", 1)[1].split("\n  acceptance:", 1)[0]
         self.assertIn("ref: ${{ inputs.ref || github.sha }}", discovery)
+        self.assertIn("series=\"$(jq -c '.series | keys' tools/gerrit-releases.json)\"", discovery)
         releases = json.loads((ROOT / "tools/gerrit-releases.json").read_text())
         self.assertEqual(sorted(releases["series"]), ["3.12", "3.13", "3.14", "3.15"])
         self.assertIn('bash tools/scripts/test.sh acceptance "$SERIES"', integration)

@@ -32,7 +32,9 @@ jobs:
           sparse-checkout: tools/gerrit-releases.json
           sparse-checkout-cone-mode: false
       - id: series
-        run: echo "series=$(jq -c '.series | keys' tools/gerrit-releases.json)" >> "$GITHUB_OUTPUT"
+        run: |
+          series="$(jq -c '.series | keys' tools/gerrit-releases.json)"
+          echo "series=$series" >> "$GITHUB_OUTPUT"
 
   acceptance:
     name: Acceptance (Gerrit ${{ matrix.series }})
