@@ -26,8 +26,6 @@ jobs:
         with:
           bazel-cache: "false"
       - run: npm ci
-      - name: Frontend tests
-        run: npm test
       - name: Formatting
         run: bash tools/scripts/fmt.sh --check
       - name: prek hooks on all files
@@ -105,15 +103,25 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-  # Stable check name for branch protection: green only if every series passed.
+  # Stable check name for branch protection: frontend tests plus every Java series.
   unit:
     name: Unit tests
     needs: unit-series
     if: always()
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
-      - env:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          bazel-cache: "false"
+      - run: npm ci
+      - name: Frontend tests
+        run: npm test
+      - name: Java unit tests (all series)
+        env:
           RESULT: ${{ needs.unit-series.result }}
         run: test "$RESULT" = success
 
