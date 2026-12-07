@@ -77,9 +77,13 @@ jobs:
           exit $rc
 
   unit:
-    name: Unit tests
+    name: Unit tests (Gerrit ${{ matrix.series }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        series: ["3.12", "3.13", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,12 +91,15 @@ jobs:
       - uses: ./.github/actions/setup
       - run: npm ci
       - run: npm test
-      - run: bash tools/scripts/test.sh unit
+      - name: Java unit tests
+        env:
+          SERIES: ${{ matrix.series }}
+        run: bash tools/scripts/test.sh unit "$SERIES"
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: unit-test-reports
+          name: unit-test-reports-${{ matrix.series }}
           path: bazel-testlogs/**/test.xml
           retention-days: 14
           if-no-files-found: ignore

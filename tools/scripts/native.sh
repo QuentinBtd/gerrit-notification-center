@@ -7,7 +7,7 @@ series="${2:-3.14}"
 check_series "$series"
 # The plugin and its tests embed the bundled UI (frontend version hash, packaged JAR).
 [[ -f build/frontend/static/notification-center.js ]] || die 'frontend not built: run npm ci && npm run build first'
-: "${JAVA_HOME:?Set JAVA_HOME to Java 21}"
+: "${JAVA_HOME:?Set JAVA_HOME to JDK 25 for Gerrit 3.15, or JDK 21 for earlier series}"
 deps="${NOTIFICATION_DEPS:-$ROOT/build/deps/$series}"
 python3 -I tools/scripts/fetch_deps.py --series "$series" --out "$deps"
 mkdir -p build/native/"$series"

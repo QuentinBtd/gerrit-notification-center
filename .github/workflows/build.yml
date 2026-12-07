@@ -31,6 +31,7 @@ jobs:
       - uses: ./.github/actions/setup
       - run: npm ci
       - name: Build plugin JAR
+        shell: bash # pipefail: a failed JAR check must fail the step
         env:
           SERIES: ${{ matrix.series }}
         run: |
