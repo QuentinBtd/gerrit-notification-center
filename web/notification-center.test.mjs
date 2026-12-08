@@ -234,7 +234,7 @@ test('Settings tab edits delivery channels and query subscriptions without polli
 });
 
 test('Settings tab blocks alerts by type, repository and account',async()=>{
-  const {w,screen,calls}=await harness({prefs:{email:false,browser:false,bell:'dropdown',subscriptions:[]}}); // no mutes: older server
+  const {w,screen,calls}=await harness({prefs:{email:false,browser:false,bell:'dropdown',subscriptions:[],mutes:{types:[],projects:[],accounts:[]}}});
   const root=screen.shadowRoot;
   try {
     btn(root,'Settings').click();await settle();
@@ -248,6 +248,16 @@ test('Settings tab blocks alerts by type, repository and account',async()=>{
     assert.deepEqual(JSON.parse(JSON.stringify(put.mutes)),{types:['MERGED'],projects:['infra/*','sandbox'],accounts:['ci-bot']});
     assert.equal(root.querySelectorAll('label.mute textarea')[0].value,'infra/*\nsandbox','reloaded after save');
   } finally {await w.happyDOM.close();}
+});
+
+test('an older server without mutes gets no Blocked controls',async()=>{
+  const {screen}=await harness({prefs:{email:false,browser:false,bell:'dropdown',subscriptions:[]}});
+  const root=screen.shadowRoot;
+  try {
+    btn(root,'Settings').click();await settle();
+    assert.doesNotMatch(root.textContent,/Blocked/);
+    assert.equal(root.querySelector('label.mute'),null);
+  } finally {await screen.ownerDocument.defaultView.happyDOM.close();}
 });
 
 test('blocked accounts show their label and send back the saved ID',async()=>{

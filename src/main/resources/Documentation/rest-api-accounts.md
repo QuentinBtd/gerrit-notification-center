@@ -63,7 +63,7 @@ an alert whose reason is in `types` (any notification type, so blocking `COMMENT
 `MENTION` through), whose project is in `projects` (exact name, or a prefix ending in `*`; `*`
 is only allowed at the end), or whose author is in `accounts`. `accounts` holds account IDs;
 GET adds `names`, each ID's label (the username while you can see that account, else the ID).
-A PUT keeps saved IDs as they are and accepts a username, plain email or ID for a new entry,
+A PUT keeps saved IDs as they are and accepts an exact username, plain email or ID for a new entry,
 which must resolve to one visible, active account (`400` otherwise; `Name <email>` is refused).
 At most 100 entries per list. Omitting `mutes` leaves the saved rules unchanged. Already
 received notifications are not affected.

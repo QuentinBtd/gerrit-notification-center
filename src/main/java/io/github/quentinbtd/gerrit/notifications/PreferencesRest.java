@@ -152,7 +152,7 @@ public final class PreferencesRest {
           throw new BadRequestException("use a username or a plain email, not \"Name <email>\"");
         Account found;
         try {
-          found = resolver.resolve(a).asUnique().account();
+          found = resolver.resolveExact(a).asUnique().account(); // no full-name fallback
         } catch (UnprocessableEntityException e) { // unknown, ambiguous or not visible
           found = null;
         }

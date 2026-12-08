@@ -352,22 +352,25 @@ class Inbox extends HTMLElement {
     const more = document.createElement('div'); more.className = 'bar';
     more.append(this.button('add', 'Add subscription', () => {prefs.subscriptions.push({query: '', types: [...subscribable]}); this.render();}, true));
     form.append(more);
-    const mutes = prefs.mutes ??= {types: [], projects: [], accounts: []};
-    form.append(heading('Blocked'), hint('Never notify about these, whatever the reason (one entry per line):'));
-    const kinds = document.createElement('div'); kinds.className = 'kinds';
-    for (const t of Object.keys(types)) kinds.append(check(types[t][1], mutes.types.includes(t), on => {mutes.types = on ? [...mutes.types, t] : mutes.types.filter(x => x !== t);}));
-    form.append(kinds);
-    // Accounts are IDs shown by their label; an unchanged label goes back as its ID.
-    const label = (id: string) => mutes.names?.[id] ?? id;
-    const ids = new Map(mutes.accounts.map(id => [label(id), id]));
-    const lines = (text: string, key: 'projects' | 'accounts', placeholder: string, show = (s: string) => s, parse = show) => {
-      const l = document.createElement('label'); l.className = 'mute';
-      const area = document.createElement('textarea'); area.rows = 3; area.placeholder = placeholder; area.value = mutes[key].map(show).join('\n');
-      area.disabled = this.busy; area.oninput = () => {mutes[key] = area.value.split('\n').map(s => s.trim()).filter(Boolean).map(parse);};
-      l.append(text, area); return l;
-    };
-    form.append(lines('Repositories (end with * for a prefix)', 'projects', 'infra/*\nsandbox'),
-      lines('From accounts (username or email)', 'accounts', 'ci-bot', label, s => ids.get(s) ?? s));
+    // An older server omits mutes and would ignore them: no controls rather than a false "Saved".
+    const mutes = prefs.mutes;
+    if (mutes) {
+      form.append(heading('Blocked'), hint('Never notify about these, whatever the reason (one entry per line):'));
+      const kinds = document.createElement('div'); kinds.className = 'kinds';
+      for (const t of Object.keys(types)) kinds.append(check(types[t][1], mutes.types.includes(t), on => {mutes.types = on ? [...mutes.types, t] : mutes.types.filter(x => x !== t);}));
+      form.append(kinds);
+      // Accounts are IDs shown by their label; an unchanged label goes back as its ID.
+      const label = (id: string) => mutes.names?.[id] ?? id;
+      const ids = new Map(mutes.accounts.map(id => [label(id), id]));
+      const lines = (text: string, key: 'projects' | 'accounts', placeholder: string, show = (s: string) => s, parse = show) => {
+        const l = document.createElement('label'); l.className = 'mute';
+        const area = document.createElement('textarea'); area.rows = 3; area.placeholder = placeholder; area.value = mutes[key].map(show).join('\n');
+        area.disabled = this.busy; area.oninput = () => {mutes[key] = area.value.split('\n').map(s => s.trim()).filter(Boolean).map(parse);};
+        l.append(text, area); return l;
+      };
+      form.append(lines('Repositories (end with * for a prefix)', 'projects', 'infra/*\nsandbox'),
+        lines('From accounts (username or email)', 'accounts', 'ci-bot', label, s => ids.get(s) ?? s));
+    }
     const actions = document.createElement('div'); actions.className = 'bar';
     const grow = document.createElement('span'); grow.className = 'grow';
     actions.append(grow, this.button('save', 'Save settings', () => void this.savePrefs(), true));
