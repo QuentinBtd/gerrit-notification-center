@@ -422,7 +422,7 @@ input[type=checkbox]{margin:0;flex:none}
 .bell:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
 .bell:active{background:color-mix(in srgb,currentColor 12%,transparent)}
 .bell:focus-visible{outline:2px solid var(--link-color,#1967d2);outline-offset:-2px}
-.bell gr-icon{font-size:24px}
+.bell gr-icon{font-size:24px;color:inherit}
 .badge{position:absolute;top:4px;right:2px;min-width:16px;padding:0 3px;box-sizing:border-box;border-radius:8px;background:var(--error-foreground,#d93025);color:#fff;font-size:11px;line-height:16px;text-align:center}
 :host([compact]:focus){outline:none}
 :host([compact]){position:fixed;z-index:1000;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;background:var(--background-color-primary);box-shadow:0 8px 24px rgba(0,0,0,.24)}
@@ -449,7 +449,7 @@ input[type=checkbox]{margin:0;flex:none}
       }
       a.title = 'Notifications';
       a.setAttribute('aria-label', `Notifications, ${this.unread} unread`);
-      const icon = document.createElement('gr-icon'); icon.setAttribute('icon', 'notifications'); a.append(icon);
+      const icon = document.createElement('gr-icon'); icon.setAttribute('icon', 'notifications'); icon.toggleAttribute('filled', true); a.append(icon);
       if (this.unread) {const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = this.unread > 99 ? '99+' : String(this.unread); a.append(badge);}
       a.dataset.focus = 'bell'; // a poll re-render must not drop keyboard focus from the bell
       root.append(a); if (focusKey) a.focus(); return;

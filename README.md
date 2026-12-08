@@ -4,10 +4,10 @@ Persistent, per-account notifications for Gerrit, without modifying Gerrit Core.
 Java 21 backend, embedded H2, TypeScript PolyGerrit UI. Apache-2.0; bundled H2 is
 MPL-2.0/EPL-1.0 (license included).
 
-**Unreleased MVP candidate.** Canonical Bazel JAR builds, **10 unit + 4 in-process
-acceptance cases per version**, pass against Gerrit **3.14.4**, **3.13.10**, **3.12.11**.
+**Unreleased MVP candidate.** Canonical Bazel JAR builds, **23 unit + 12 in-process
+acceptance cases per version**, pass against Gerrit **3.15.0**, **3.14.4**, **3.13.10**, **3.12.11**.
 The packaged **3.14.4** plugin also passes focused real-server HTTP, account/XSRF/permission,
-PolyGerrit read/archive/navigation and full-server persistence checks. Earlier-series
+PolyGerrit read/archive/navigation and full-server persistence checks. 3.12, 3.13 and 3.15
 packaged-server/browser and remaining release gates are still open; this is not production
 support or a published release. See [compatibility](docs/compatibility.md).
 
@@ -34,7 +34,7 @@ support or a published release. See [compatibility](docs/compatibility.md).
   (default), a side drawer, or the full screen. Configurable HTTP polling (45 seconds by default).
 
 The bell uses the `header-top-right` endpoint. It exists in the Gerrit source of every supported
-series (3.12–3.14) but is not in the documented endpoint list, so re-check it on each Gerrit upgrade.
+series (3.12–3.15) but is not in the documented endpoint list, so re-check it on each Gerrit upgrade.
 Gerrit hides it on mobile widths; use `/x/notification-center/notifications` directly there.
 No shadow-root traversal, MutationObserver or Core DOM manipulation.
 Real 3.14.4 browser captures are retained with the qualification receipts; no screenshot
@@ -170,7 +170,7 @@ Integration also runs weekly and on demand; Renovate runs weekly (see [Renovate]
 
 ## Roadmap
 
-- Earlier-series packaged-server/browser qualification and remaining tool/release gates.
+- 3.12, 3.13 and 3.15 packaged-server/browser qualification and remaining tool/release gates.
 - PostgreSQL implementation of NotificationStore for multi-instance sites.
 - Durable event queue/replay, large-Inbox permission-count batching and metrics.
 - Quick panel, Web Push (notifications with every tab closed), SSE later.

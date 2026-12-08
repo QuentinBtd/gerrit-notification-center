@@ -16,21 +16,46 @@ permissions:
   contents: read
 
 jobs:
+  # The series come from the tested revision, so a release retry of an older commit
+  # (Release is dispatched from main) only runs the series that commit supports.
+  series:
+    name: Gerrit series
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      series: ${{ steps.series.outputs.series }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/gerrit-releases.json
+          sparse-checkout-cone-mode: false
+      - id: series
+        run: |
+          series="$(jq -c '.series | keys' tools/gerrit-releases.json)"
+          echo "series=$series" >> "$GITHUB_OUTPUT"
+
   acceptance:
     name: Acceptance (Gerrit ${{ matrix.series }})
+    needs: series
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        series: ['3.12', '3.13', '3.14']
+        series: ${{ fromJSON(needs.series.outputs.series) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: npm ci && npm test
+      - run: npm ci
+      # Callers (CI, Release) pass a ref and already test the frontend; standalone runs test it once here.
+      - name: Frontend tests
+        if: ${{ !inputs.ref && matrix.series == '3.14' }}
+        run: npm test
       - name: In-process acceptance tests
         env:
           SERIES: ${{ matrix.series }}

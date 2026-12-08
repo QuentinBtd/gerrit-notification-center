@@ -39,7 +39,8 @@ No container/whole Gerrit source checkout is needed for native qualification.
 
 ## Bounded native fallback
 
-Linux, Bash, Python 3, Java 21, Node/npm and flock are required. Resolve tools individually on
+Linux, Bash, Python 3, Java 21 (Java 25 for Gerrit 3.15, whose API is Java 25 bytecode),
+Node/npm and flock are required. Resolve tools individually on
 limited machines; do not let a blanket toolchain installation exhaust disk.
 
 ```sh

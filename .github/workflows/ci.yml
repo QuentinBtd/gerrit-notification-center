@@ -76,26 +76,47 @@ jobs:
           done < <(git rev-list --no-merges "$range" | head -200)
           exit $rc
 
-  unit:
-    name: Unit tests
+  unit-series:
+    name: Unit tests (Gerrit ${{ matrix.series }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        series: ["3.12", "3.13", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: npm ci
-      - run: npm test
-      - run: bash tools/scripts/test.sh unit
+      - name: Frontend tests (once, series-independent)
+        if: matrix.series == '3.14'
+        run: npm test
+      - name: Java unit tests
+        env:
+          SERIES: ${{ matrix.series }}
+        run: bash tools/scripts/test.sh unit "$SERIES"
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: unit-test-reports
+          name: unit-test-reports-${{ matrix.series }}
           path: bazel-testlogs/**/test.xml
           retention-days: 14
           if-no-files-found: ignore
+
+  # Stable check name for branch protection: green only if every series (and npm test) passed.
+  unit:
+    name: Unit tests
+    needs: unit-series
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULT: ${{ needs.unit-series.result }}
+        run: test "$RESULT" = success
 
   build:
     name: Build
