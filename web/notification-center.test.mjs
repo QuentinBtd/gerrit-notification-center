@@ -74,6 +74,7 @@ test('official registration and full inbox actions use authenticated Gerrit REST
     w.document.body.append(bell);await settle();
     assert.equal(bell.shadowRoot.querySelector('a').href,'https://review.example.org/gerrit/x/notification-center/notifications');
     assert.equal(bell.shadowRoot.querySelector('gr-icon').getAttribute('icon'),'notifications');
+    assert.ok(bell.shadowRoot.querySelector('gr-icon').hasAttribute('filled'));
     assert.equal(bell.shadowRoot.querySelector('.badge').textContent,'3');
     const read=btn(root,'Mark as read');
     read.click();await settle();
