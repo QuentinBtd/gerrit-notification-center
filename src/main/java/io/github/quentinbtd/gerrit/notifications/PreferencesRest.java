@@ -86,6 +86,7 @@ public final class PreferencesRest {
     private final Settings settings;
     private final Watchers watchers;
     private final AccountResolver resolver;
+    private final AccountCache accounts;
     private final Get get;
 
     @Inject
@@ -95,12 +96,14 @@ public final class PreferencesRest {
         Settings settings,
         Watchers watchers,
         AccountResolver resolver,
+        AccountCache accounts,
         Get get) {
       this.user = user;
       this.store = store;
       this.settings = settings;
       this.watchers = watchers;
       this.resolver = resolver;
+      this.accounts = accounts;
       this.get = get;
     }
 
@@ -146,24 +149,38 @@ public final class PreferencesRest {
         if (p.length() > MAX_PROJECT) throw new BadRequestException("project name too long");
         else if (p.indexOf('*') >= 0 && p.indexOf('*') < p.length() - 1)
           throw new BadRequestException("\"*\" is only allowed at the end of a project");
-      List<String> ids = new ArrayList<>();
+      // A saved account stays, by ID or by the username a form loaded earlier, even once it is
+      // inactive or hidden from the caller.
+      Map<String, String> saved = new HashMap<>();
+      for (String id : stored.accounts) {
+        saved.put(id, id);
+        accounts
+            .get(Account.id(Integer.parseInt(id)))
+            .flatMap(s -> s.userName())
+            .ifPresent(n -> saved.putIfAbsent(n, id));
+      }
+      Set<String> ids = new TreeSet<>();
       for (String a : cleaned(mutes.accounts, "accounts")) {
-        // A saved ID stays even once its account is inactive or hidden from the caller.
-        if (stored.accounts.contains(a)) {
-          ids.add(a);
+        if (saved.containsKey(a)) {
+          ids.add(saved.get(a));
           continue;
         }
         if (a.length() > MAX_ACCOUNT) throw new BadRequestException("account reference too long");
         // "Name <email>" matches secondary emails without Gerrit's visibility check.
         if (a.contains("<") || a.contains(">"))
           throw new BadRequestException("use a username or a plain email, not \"Name <email>\"");
+        Account found;
         try {
-          ids.add(Integer.toString(resolver.resolve(a).asUnique().account().id().get()));
+          found = resolver.resolve(a).asUnique().account();
         } catch (UnprocessableEntityException e) { // unknown, ambiguous or not visible
-          throw new BadRequestException("unknown account \"" + a + "\"");
+          found = null;
         }
+        // An ID lookup skips Gerrit's inactive filter.
+        if (found == null || !found.isActive())
+          throw new BadRequestException("unknown account \"" + a + "\"");
+        ids.add(Integer.toString(found.id().get()));
       }
-      mutes.accounts = ids;
+      mutes.accounts = new ArrayList<>(ids);
     }
   }
 }

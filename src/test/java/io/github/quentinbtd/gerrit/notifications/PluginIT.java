@@ -224,6 +224,14 @@ public class PluginIT extends LightweightPluginDaemonTest {
           .contains("\"accounts\":[\"" + id + "\"]");
       prefs.mutes.accounts = List.of(id);
       userRestSession.put(PREFS, prefs).assertOK();
+      // A form loaded before the deactivation still sends the username.
+      prefs.mutes.accounts = List.of("nc-mute-bot");
+      userRestSession.put(PREFS, prefs).assertOK();
+      // A new rule never targets an inactive account, even by ID.
+      prefs.mutes.accounts = List.of();
+      userRestSession.put(PREFS, prefs).assertOK();
+      prefs.mutes.accounts = List.of(id);
+      userRestSession.put(PREFS, prefs).assertBadRequest();
     } finally {
       userRestSession.put(PREFS, new Preferences()).assertOK();
       projectOperations
