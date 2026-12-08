@@ -349,6 +349,9 @@ class Inbox extends HTMLElement {
       row.append(q, kinds, remove);
       form.append(row);
     });
+    const more = document.createElement('div'); more.className = 'bar';
+    more.append(this.button('add', 'Add subscription', () => {prefs.subscriptions.push({query: '', types: [...subscribable]}); this.render();}, true));
+    form.append(more);
     const mutes = prefs.mutes ??= {types: [], projects: [], accounts: []};
     form.append(heading('Blocked'), hint('Never notify about these, whatever the reason (one entry per line):'));
     const kinds = document.createElement('div'); kinds.className = 'kinds';
@@ -364,8 +367,7 @@ class Inbox extends HTMLElement {
       lines('From accounts (username or email)', 'accounts', 'ci-bot'));
     const actions = document.createElement('div'); actions.className = 'bar';
     const grow = document.createElement('span'); grow.className = 'grow';
-    actions.append(this.button('add', 'Add subscription', () => {prefs.subscriptions.push({query: '', types: [...subscribable]}); this.render();}, true),
-      grow, this.button('save', 'Save settings', () => void this.savePrefs(), true));
+    actions.append(grow, this.button('save', 'Save settings', () => void this.savePrefs(), true));
     form.append(actions);
     if (this.message) {const m = document.createElement('p'); m.setAttribute('role', 'status'); m.className = 'meta'; m.textContent = this.message; form.append(m);}
     panel.append(form);
