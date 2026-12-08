@@ -5,6 +5,7 @@ import com.google.gerrit.extensions.restapi.*;
 import com.google.gerrit.index.query.QueryParseException;
 import com.google.gerrit.server.CurrentUser;
 import com.google.gerrit.server.account.AccountCache;
+import com.google.gerrit.server.account.AccountControl;
 import com.google.gerrit.server.account.AccountResolver;
 import com.google.gerrit.server.account.AccountResource;
 import com.google.inject.*;
@@ -87,6 +88,7 @@ public final class PreferencesRest {
     private final Watchers watchers;
     private final AccountResolver resolver;
     private final AccountCache accounts;
+    private final AccountControl.Factory control;
     private final Get get;
 
     @Inject
@@ -97,6 +99,7 @@ public final class PreferencesRest {
         Watchers watchers,
         AccountResolver resolver,
         AccountCache accounts,
+        AccountControl.Factory control,
         Get get) {
       this.user = user;
       this.store = store;
@@ -104,6 +107,7 @@ public final class PreferencesRest {
       this.watchers = watchers;
       this.resolver = resolver;
       this.accounts = accounts;
+      this.control = control;
       this.get = get;
     }
 
@@ -149,15 +153,20 @@ public final class PreferencesRest {
         if (p.length() > MAX_PROJECT) throw new BadRequestException("project name too long");
         else if (p.indexOf('*') >= 0 && p.indexOf('*') < p.length() - 1)
           throw new BadRequestException("\"*\" is only allowed at the end of a project");
-      // A saved account stays, by ID or by the username a form loaded earlier, even once it is
-      // inactive or hidden from the caller.
+      // A saved account stays by ID even once inactive or hidden, and by the username a form
+      // loaded earlier while the caller can still see it (e.g. a deactivated bot). Digits are
+      // always an ID, never a username alias.
       Map<String, String> saved = new HashMap<>();
+      var visible = control.get();
       for (String id : stored.accounts) {
         saved.put(id, id);
-        accounts
-            .get(Account.id(Integer.parseInt(id)))
-            .flatMap(s -> s.userName())
-            .ifPresent(n -> saved.putIfAbsent(n, id));
+        var state = accounts.get(Account.id(Integer.parseInt(id)));
+        if (state.isPresent() && visible.canSee(state.get()))
+          state
+              .get()
+              .userName()
+              .filter(n -> !n.chars().allMatch(Character::isDigit))
+              .ifPresent(n -> saved.putIfAbsent(n, id));
       }
       Set<String> ids = new TreeSet<>();
       for (String a : cleaned(mutes.accounts, "accounts")) {
