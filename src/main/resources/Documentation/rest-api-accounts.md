@@ -49,7 +49,7 @@ GET /accounts/self/@PLUGIN@~preferences
 PUT /accounts/self/@PLUGIN@~preferences
 {"email": true, "browser": false, "bell": "dropdown",
  "subscriptions": [{"query": "project:^team/.*", "types": ["NEW_CHANGE", "MERGED"]}],
- "mutes": {"types": ["PATCHSET"], "projects": ["sandbox", "infra/*"], "accounts": ["1000042"]}}
+ "blocks": [{"query": "project:^infra/.*", "types": ["COMMENT"], "accounts": ["1000042"]}]}
 ```
 
 `bell` is what the header bell opens: `dropdown` (default), `drawer` or `page`.
@@ -58,15 +58,16 @@ are validated with Gerrit's change query parser (`400` on error); at most 50 sub
 2048 characters each. Index-only operators that cannot be evaluated on a single change never
 match.
 
-`mutes` blocks alerts before they are stored: nothing reaches the inbox, email or browser for
-an alert whose reason is in `types` (any notification type, so blocking `COMMENT` still lets
-`MENTION` through), whose project is in `projects` (exact name, or a prefix ending in `*`; `*`
-is only allowed at the end), or whose author is in `accounts`. `accounts` holds account IDs;
-GET adds `names`, each ID's label (the username while you can see that account, else the ID).
-A PUT keeps saved IDs as they are and accepts an exact username, plain email or ID for a new entry,
-which must resolve to one visible, active account (`400` otherwise; `Name <email>` is refused).
-At most 100 entries per list. Omitting `mutes` leaves the saved rules unchanged. Already
-received notifications are not affected.
+`blocks` are rules that stop alerts before they are stored: nothing reaches the inbox, email or
+browser for an alert matching every condition of one rule. `types` (at least one, any
+notification type) is matched against the alert's reason, so blocking `COMMENT` still lets
+`MENTION` through. `query`, optional, is a change search query evaluated like a subscription's
+(index-only operators never match, so such a rule blocks nothing). `accounts`, optional, are the
+alert authors as account IDs; GET adds `names`, each ID's label (the username while you can see
+that account, else the ID). A PUT keeps saved IDs as they are and accepts an exact username,
+plain email or ID for a new author, which must resolve to one visible, active account (`400`
+otherwise; `Name <email>` is refused). At most 50 rules and 100 authors per rule. Omitting
+`blocks` leaves the saved rules unchanged. Already received notifications are not affected.
 
 ## Errors
 

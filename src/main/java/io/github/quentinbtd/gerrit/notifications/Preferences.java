@@ -32,30 +32,35 @@ public final class Preferences {
 
   public List<Subscription> subscriptions = new ArrayList<>();
 
-  /** Alerts never delivered to this account: any listed type, project or actor blocks one. */
-  public static final class Mutes {
+  /** Blocks matching alerts before they are stored; every condition set on a rule must hold. */
+  public static final class Block {
+    /** Change search query the change must match; blank matches any change. */
+    public String query = "";
+
     public List<String> types = new ArrayList<>();
 
-    /** Exact names, or a prefix ending in "*" ("infra/*"). */
-    public List<String> projects = new ArrayList<>();
-
-    /** Account IDs. A PUT also accepts a username or plain email for a new entry. */
+    /** Author account IDs; empty means anyone. A PUT also accepts a username or plain email. */
     public List<String> accounts = new ArrayList<>();
 
     /** Output only: account ID to its label, the username while the caller can see it. */
     public Map<String, String> names;
 
-    public boolean blocks(String type, int actor, String project) {
+    public Block() {}
+
+    public Block(String query, List<String> types, List<String> accounts) {
+      this.query = query;
+      this.types = types;
+      this.accounts = accounts;
+    }
+
+    /** {@code matches} evaluates the query; only called when the cheaper conditions hold. */
+    public boolean blocks(String type, int actor, java.util.function.Predicate<String> matches) {
       return types.contains(type)
-          || accounts.contains(Integer.toString(actor))
-          || projects.stream()
-              .anyMatch(p ->
-                  p.endsWith("*")
-                      ? project.startsWith(p.substring(0, p.length() - 1))
-                      : project.equals(p));
+          && (accounts.isEmpty() || accounts.contains(Integer.toString(actor)))
+          && (query.isBlank() || matches.test(query));
     }
   }
 
   /** Null when a PUT omits it (an older client): the saved rules are then left untouched. */
-  public Mutes mutes;
+  public List<Block> blocks;
 }

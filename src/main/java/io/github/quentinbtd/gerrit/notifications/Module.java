@@ -66,8 +66,8 @@ public final class Module extends AbstractModule {
 
   @Provides
   @Singleton
-  EventRouter router(NotificationStore store, Settings settings, Mailer mailer) {
-    return new EventRouter(store, settings.events, mailer);
+  EventRouter router(NotificationStore store, Settings settings, Watchers watchers, Mailer mailer) {
+    return new EventRouter(store, settings.events, watchers::blocked, mailer);
   }
 
   @Provides

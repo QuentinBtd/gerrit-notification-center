@@ -57,8 +57,9 @@ public final class H2Store implements NotificationStore {
               + " 'dropdown'");
       // Same rule: an older build never reads this table, it just stops filtering.
       s.execute(
-          "CREATE TABLE IF NOT EXISTS mutes (account_id INT NOT NULL, kind VARCHAR(16) NOT NULL,"
-              + " item VARCHAR(1024) NOT NULL, PRIMARY KEY(account_id,kind,item))");
+          "CREATE TABLE IF NOT EXISTS blocks (account_id INT NOT NULL, position INT NOT NULL,"
+              + " query VARCHAR(2048) NOT NULL, types VARCHAR(256) NOT NULL, accounts"
+              + " VARCHAR(2048) NOT NULL, PRIMARY KEY(account_id,position))");
     } catch (SQLException e) {
       connection.close();
       throw e;
@@ -113,22 +114,28 @@ public final class H2Store implements NotificationStore {
     }
     var subs = subscriptions(account);
     if (subs.containsKey(account)) p.subscriptions = subs.get(account);
-    p.mutes = mutes(account);
+    p.blocks = blocks(account);
     return p;
   }
 
   @Override
-  public synchronized Preferences.Mutes mutes(int account) throws SQLException {
-    var m = new Preferences.Mutes();
+  public synchronized List<Preferences.Block> blocks(int account) throws SQLException {
+    List<Preferences.Block> result = new ArrayList<>();
     try (var s =
         connection.prepareStatement(
-            "SELECT kind,item FROM mutes WHERE account_id=? ORDER BY kind,item")) {
+            "SELECT query,types,accounts FROM blocks WHERE account_id=? ORDER BY position")) {
       s.setInt(1, account);
       try (var r = s.executeQuery()) {
-        while (r.next()) mutes(m, r.getString(1)).add(r.getString(2));
+        while (r.next())
+          result.add(
+              new Preferences.Block(r.getString(1), split(r.getString(2)), split(r.getString(3))));
       }
     }
-    return m;
+    return result;
+  }
+
+  private static List<String> split(String joined) {
+    return joined.isEmpty() ? new ArrayList<>() : new ArrayList<>(List.of(joined.split(",")));
   }
 
   @Override
@@ -142,12 +149,11 @@ public final class H2Store implements NotificationStore {
         var insert =
             connection.prepareStatement(
                 "INSERT INTO subscriptions(account_id,position,query,types) VALUES (?,?,?,?)");
-        var clearMutes =
+        var clearBlocks = connection.prepareStatement("DELETE FROM blocks WHERE account_id=?");
+        var block =
             connection.prepareStatement(
-                // Only the kinds this build writes: rows from a newer build survive a downgrade.
-                "DELETE FROM mutes WHERE account_id=? AND kind IN ('types','projects','accounts')");
-        var mute =
-            connection.prepareStatement("INSERT INTO mutes(account_id,kind,item) VALUES (?,?,?)")) {
+                "INSERT INTO blocks(account_id,position,query,types,accounts) VALUES"
+                    + " (?,?,?,?,?)")) {
       merge.setInt(1, account);
       merge.setBoolean(2, p.email);
       merge.setBoolean(3, p.browser);
@@ -163,16 +169,18 @@ public final class H2Store implements NotificationStore {
         insert.setString(4, String.join(",", sub.types));
         insert.executeUpdate();
       }
-      if (p.mutes != null) { // null: omitted by the client, keep the saved rules
-        clearMutes.setInt(1, account);
-        clearMutes.executeUpdate();
-        for (String kind : List.of("types", "projects", "accounts"))
-          for (String item : new TreeSet<>(mutes(p.mutes, kind))) {
-            mute.setInt(1, account);
-            mute.setString(2, kind);
-            mute.setString(3, item);
-            mute.executeUpdate();
-          }
+      if (p.blocks != null) { // null: omitted by the client, keep the saved rules
+        clearBlocks.setInt(1, account);
+        clearBlocks.executeUpdate();
+        for (int i = 0; i < p.blocks.size(); i++) {
+          var b = p.blocks.get(i);
+          block.setInt(1, account);
+          block.setInt(2, i);
+          block.setString(3, b.query);
+          block.setString(4, String.join(",", b.types));
+          block.setString(5, String.join(",", b.accounts));
+          block.executeUpdate();
+        }
       }
       connection.commit();
     } catch (SQLException e) {
@@ -181,15 +189,6 @@ public final class H2Store implements NotificationStore {
     } finally {
       connection.setAutoCommit(true);
     }
-  }
-
-  private static List<String> mutes(Preferences.Mutes m, String kind) {
-    return switch (kind) {
-      case "types" -> m.types;
-      case "projects" -> m.projects;
-      case "accounts" -> m.accounts;
-      default -> new ArrayList<>(); // a kind from a newer build: ignored
-    };
   }
 
   @Override

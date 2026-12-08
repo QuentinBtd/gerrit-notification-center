@@ -11,6 +11,7 @@ import com.google.gerrit.server.project.ProjectCache;
 import com.google.gerrit.server.query.change.ChangeData;
 import com.google.gerrit.server.query.change.ChangeQueryBuilder;
 import com.google.inject.*;
+import java.sql.SQLException;
 import java.util.*;
 import java.util.logging.Logger;
 
@@ -83,6 +84,25 @@ public final class Watchers {
       LOG.warning("notification-center subscription lookup failed; inspect storage health");
     }
     return result;
+  }
+
+  /** Whether one of the account's block rules matches; the change is loaded only for a query. */
+  public boolean blocked(int account, String type, DeliveryEvent e) throws SQLException {
+    ChangeData[] cd = {null};
+    for (var rule : store.blocks(account))
+      if (rule.blocks(
+          type,
+          e.actor(),
+          q -> {
+            try {
+              if (cd[0] == null)
+                cd[0] = changes.create(Project.nameKey(e.project()), Change.id(e.change()));
+            } catch (RuntimeException ex) {
+              return false; // unreadable change: deliver rather than drop silently
+            }
+            return matches(account, q, cd[0]);
+          })) return true;
+    return false;
   }
 
   private boolean matches(int account, String query, ChangeData cd) {

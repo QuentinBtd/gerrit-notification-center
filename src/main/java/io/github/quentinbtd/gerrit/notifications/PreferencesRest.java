@@ -15,21 +15,11 @@ import java.util.*;
 public final class PreferencesRest {
   static final int MAX_SUBSCRIPTIONS = 50,
       MAX_QUERY = 2048,
-      MAX_MUTES = 100,
-      MAX_PROJECT = 1024,
+      MAX_BLOCKS = 50,
+      MAX_ACCOUNTS = 100,
       MAX_ACCOUNT = 255;
 
   private PreferencesRest() {}
-
-  /** Trimmed, blank-free, de-duplicated and bounded. */
-  private static List<String> cleaned(List<String> items, String what) throws BadRequestException {
-    if (items == null) return new ArrayList<>();
-    if (items.size() > MAX_MUTES)
-      throw new BadRequestException("at most " + MAX_MUTES + " blocked " + what);
-    var set = new TreeSet<String>();
-    for (String i : items) if (i != null && !i.isBlank()) set.add(i.trim());
-    return new ArrayList<>(set);
-  }
 
   public static final class Get implements RestReadView<AccountResource> {
     private final Provider<CurrentUser> user;
@@ -58,17 +48,19 @@ public final class PreferencesRest {
       if (!settings.enabled) throw new ResourceConflictException("notification-center disabled");
       var prefs = store.preferences(account);
       var visible = control.get();
-      prefs.mutes.names = new TreeMap<>();
-      for (String id : prefs.mutes.accounts)
-        prefs.mutes.names.put(
-            id,
-            accounts
-                .get(Account.id(Integer.parseInt(id)))
-                .filter(visible::canSee)
-                .flatMap(s -> s.userName())
-                // A digits-only label would read as another account's ID in the form.
-                .filter(n -> !n.chars().allMatch(Character::isDigit))
-                .orElse(id));
+      for (var rule : prefs.blocks) {
+        rule.names = new TreeMap<>();
+        for (String id : rule.accounts)
+          rule.names.put(
+              id,
+              accounts
+                  .get(Account.id(Integer.parseInt(id)))
+                  .filter(visible::canSee)
+                  .flatMap(s -> s.userName())
+                  // A digits-only label would read as another account's ID in the form.
+                  .filter(n -> !n.chars().allMatch(Character::isDigit))
+                  .orElse(id));
+      }
       return Response.ok(prefs);
     }
   }
@@ -124,25 +116,49 @@ public final class PreferencesRest {
           throw new BadRequestException("invalid query \"" + sub.query + "\": " + e.getMessage());
         }
       }
-      if (in.mutes != null) validate(account, in.mutes);
+      if (in.blocks != null) validate(account, in.blocks);
       store.savePreferences(account, in);
       return get.apply(r);
     }
 
-    private void validate(int account, Preferences.Mutes mutes) throws Exception {
-      var stored = store.mutes(account);
-      mutes.types = cleaned(mutes.types, "types");
-      if (!EventRouter.TYPES.containsAll(mutes.types))
-        throw new BadRequestException("invalid blocked types");
-      mutes.projects = cleaned(mutes.projects, "projects");
-      for (String p : mutes.projects)
-        if (p.length() > MAX_PROJECT) throw new BadRequestException("project name too long");
-        else if (p.indexOf('*') >= 0 && p.indexOf('*') < p.length() - 1)
-          throw new BadRequestException("\"*\" is only allowed at the end of a project");
+    private void validate(int account, List<Preferences.Block> blocks) throws Exception {
+      if (blocks.size() > MAX_BLOCKS)
+        throw new BadRequestException("at most " + MAX_BLOCKS + " block rules");
+      Set<String> saved = new HashSet<>();
+      for (var rule : store.blocks(account)) saved.addAll(rule.accounts);
+      for (var rule : blocks) {
+        if (rule == null) throw new BadRequestException("block rule required");
+        rule.names = null;
+        rule.query = rule.query == null ? "" : rule.query.trim();
+        if (rule.query.length() > MAX_QUERY) throw new BadRequestException("query too long");
+        if (!rule.query.isEmpty())
+          try {
+            watchers.validate(account, rule.query);
+          } catch (QueryParseException e) {
+            throw new BadRequestException(
+                "invalid query \"" + rule.query + "\": " + e.getMessage());
+          }
+        // At least one type: an empty new rule must not block everything.
+        if (rule.types == null
+            || rule.types.isEmpty()
+            || rule.types.contains(null) // before containsAll: Set.of() throws on null
+            || !EventRouter.TYPES.containsAll(rule.types))
+          throw new BadRequestException("each block rule needs at least one valid type");
+        rule.types = List.copyOf(new TreeSet<>(rule.types));
+        rule.accounts = accounts(rule.accounts, saved);
+      }
+    }
+
+    private List<String> accounts(List<String> refs, Set<String> saved) throws Exception {
+      if (refs == null) return new ArrayList<>();
+      if (refs.size() > MAX_ACCOUNTS)
+        throw new BadRequestException("at most " + MAX_ACCOUNTS + " accounts per rule");
       Set<String> ids = new TreeSet<>();
-      for (String a : cleaned(mutes.accounts, "accounts")) {
+      for (String ref : refs) {
+        if (ref == null || ref.isBlank()) continue;
+        String a = ref.trim();
         // A saved ID stays even once its account is inactive or hidden from the caller.
-        if (stored.accounts.contains(a)) {
+        if (saved.contains(a)) {
           ids.add(a);
           continue;
         }
@@ -165,7 +181,7 @@ public final class PreferencesRest {
           throw new BadRequestException("unknown account \"" + a + "\"");
         ids.add(Integer.toString(found.id().get()));
       }
-      mutes.accounts = new ArrayList<>(ids);
+      return new ArrayList<>(ids);
     }
   }
 }

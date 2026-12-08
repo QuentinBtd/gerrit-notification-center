@@ -233,44 +233,47 @@ test('Settings tab edits delivery channels and query subscriptions without polli
   } finally {await w.happyDOM.close();}
 });
 
-test('Settings tab blocks alerts by type, repository and account',async()=>{
-  const {w,screen,calls}=await harness({prefs:{email:false,browser:false,bell:'dropdown',subscriptions:[],mutes:{types:[],projects:[],accounts:[]}}});
+test('Settings tab edits block rules like subscriptions',async()=>{
+  const {w,screen,calls}=await harness({prefs:{email:false,browser:false,bell:'dropdown',subscriptions:[],blocks:[]}});
   const root=screen.shadowRoot;
   try {
     btn(root,'Settings').click();await settle();
-    const merged=[...root.querySelectorAll('.settings > .kinds label')].find(l=>l.textContent==='Merged');
-    merged.querySelector('input').click();
-    const [projects,accounts]=root.querySelectorAll('label.mute textarea');
-    projects.value='infra/*\n\n sandbox ';projects.dispatchEvent(new w.Event('input'));
-    accounts.value='ci-bot';accounts.dispatchEvent(new w.Event('input'));
+    btn(root,'Add block rule').click();
+    const row=root.querySelector('input[aria-label="Block query"]').parentElement;
+    assert.ok([...row.querySelectorAll('input[type=checkbox]')].every(b=>!b.checked),'a new rule blocks nothing until a type is picked');
+    const q=row.querySelector('input[aria-label="Block query"]');q.value='project:^infra/.*';q.dispatchEvent(new w.Event('input'));
+    [...row.querySelectorAll('label')].find(l=>l.textContent==='Comment').querySelector('input').click();
+    const from=row.querySelector('input[aria-label="Block authors"]');from.value=' ci-bot, jenkins@example.com ';from.dispatchEvent(new w.Event('input'));
     btn(root,'Save settings').click();await settle();
-    const put=calls.filter(c=>c[0]==='put').at(-1)[2];
-    assert.deepEqual(JSON.parse(JSON.stringify(put.mutes)),{types:['MERGED'],projects:['infra/*','sandbox'],accounts:['ci-bot']});
-    assert.equal(root.querySelectorAll('label.mute textarea')[0].value,'infra/*\nsandbox','reloaded after save');
+    assert.deepEqual(JSON.parse(JSON.stringify(calls.filter(c=>c[0]==='put').at(-1)[2].blocks)),
+      [{query:'project:^infra/.*',types:['COMMENT'],accounts:['ci-bot','jenkins@example.com']}]);
+    btn(root,'Remove block rule').click();
+    assert.equal(root.querySelector('input[aria-label="Block query"]'),null);
+    assert.equal(root.activeElement,btn(root,'Add block rule'));
   } finally {await w.happyDOM.close();}
 });
 
-test('an older server without mutes gets no Blocked controls',async()=>{
+test('an older server without blocks gets no Blocked controls',async()=>{
   const {screen}=await harness({prefs:{email:false,browser:false,bell:'dropdown',subscriptions:[]}});
   const root=screen.shadowRoot;
   try {
     btn(root,'Settings').click();await settle();
     assert.doesNotMatch(root.textContent,/Blocked/);
-    assert.equal(root.querySelector('label.mute'),null);
+    assert.equal(btn(root,'Add block rule'),null);
   } finally {await screen.ownerDocument.defaultView.happyDOM.close();}
 });
 
-test('blocked accounts show their label and send back the saved ID',async()=>{
+test('blocked authors show their label and send back the saved ID',async()=>{
   const {w,screen,calls}=await harness({prefs:{email:false,browser:false,bell:'dropdown',subscriptions:[],
-    mutes:{types:[],projects:[],accounts:['1001','1002'],names:{'1001':'ci-bot','1002':'1002'}}}});
+    blocks:[{query:'',types:['COMMENT'],accounts:['1001','1002'],names:{'1001':'ci-bot','1002':'1002'}}]}});
   const root=screen.shadowRoot;
   try {
     btn(root,'Settings').click();await settle();
-    const accounts=root.querySelectorAll('label.mute textarea')[1];
-    assert.equal(accounts.value,'ci-bot\n1002');
-    accounts.value='ci-bot\n1002\nother';accounts.dispatchEvent(new w.Event('input'));
+    const from=root.querySelector('input[aria-label="Block authors"]');
+    assert.equal(from.value,'ci-bot 1002');
+    from.value='ci-bot 1002 other';from.dispatchEvent(new w.Event('input'));
     btn(root,'Save settings').click();await settle();
-    assert.deepEqual(calls.filter(c=>c[0]==='put').at(-1)[2].mutes.accounts,['1001','1002','other']);
+    assert.deepEqual(calls.filter(c=>c[0]==='put').at(-1)[2].blocks[0].accounts,['1001','1002','other']);
   } finally {await w.happyDOM.close();}
 });
 

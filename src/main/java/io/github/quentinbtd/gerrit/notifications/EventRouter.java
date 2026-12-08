@@ -16,13 +16,26 @@ public final class EventRouter {
     void delivered(int account, String type, DeliveryEvent event);
   }
 
+  /** True when one of the recipient's block rules matches this alert. */
+  @FunctionalInterface
+  public interface Blocked {
+    boolean blocked(int account, String type, DeliveryEvent event) throws SQLException;
+  }
+
   private final NotificationStore store;
   private final Set<String> enabled;
+  private final Blocked blocked;
   private final Delivered delivered;
 
   public EventRouter(NotificationStore store, Set<String> enabled, Delivered delivered) {
+    this(store, enabled, (a, t, e) -> false, delivered);
+  }
+
+  public EventRouter(
+      NotificationStore store, Set<String> enabled, Blocked blocked, Delivered delivered) {
     this.store = store;
     this.enabled = Set.copyOf(enabled);
+    this.blocked = blocked;
     this.delivered = delivered;
   }
 
@@ -42,7 +55,7 @@ public final class EventRouter {
     for (var r : recipients.entrySet()) {
       if (r.getKey() > 0
           && enabled.contains(r.getValue())
-          && !store.mutes(r.getKey()).blocks(r.getValue(), e.actor(), e.project())
+          && !blocked.blocked(r.getKey(), r.getValue(), e)
           && store.insert(
               r.getKey(),
               digest(e.type() + ":" + e.key()),

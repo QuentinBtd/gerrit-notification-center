@@ -30,7 +30,7 @@ public interface NotificationStore extends AutoCloseable {
   void savePreferences(int account, Preferences preferences) throws SQLException;
 
   /** Only the blocking rules: read on every delivery. */
-  Preferences.Mutes mutes(int account) throws SQLException;
+  List<Preferences.Block> blocks(int account) throws SQLException;
 
   /** Every account's subscriptions, keyed by account ID. */
   Map<Integer, List<Preferences.Subscription>> subscriptions() throws SQLException;

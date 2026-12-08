@@ -230,54 +230,49 @@ public class EventTest {
   }
 
   @Test
-  public void mutesBlockByTypeActorAndProject() throws Exception {
-    try (var store = new H2Store("jdbc:h2:mem:mutes")) {
-      var router = new EventRouter(store, EventRouter.TYPES, (a, t, ev) -> {});
-      var p = new Preferences();
-      p.mutes = new Preferences.Mutes();
-      p.mutes.types = List.of("COMMENT"); // still allows MENTION
-      p.mutes.accounts = List.of("5");
-      p.mutes.projects = List.of("infra/*", "sandbox");
-      store.savePreferences(7, p);
-      int key = 0;
-      for (var c :
-          List.of(
-              List.of("COMMENT", "6", "app"),
-              List.of("MERGED", "5", "app"),
-              List.of("MERGED", "6", "infra/x"),
-              List.of("MERGED", "6", "sandbox"),
-              List.of("MERGED", "6", "sandbox2"),
-              List.of("MERGED", "6", "infra")))
-        router.receive(
-            new DeliveryEvent(
-                c.get(0),
-                "k" + key++,
-                Integer.parseInt(c.get(1)),
-                7,
-                c.get(2),
-                12,
-                "/c/12",
-                100,
-                Set.of(),
-                Set.of(),
-                Set.of(),
-                Set.of()));
+  public void blockRulesNeedEveryConditionAndQueryOnlyLast() {
+    var rule = new Preferences.Block("project:^infra/.*", List.of("COMMENT"), List.of("5"));
+    var asked = new AtomicInteger();
+    java.util.function.Predicate<String> yes =
+        q -> {
+          asked.incrementAndGet();
+          return true;
+        };
+    assertTrue(rule.blocks("COMMENT", 5, yes));
+    assertFalse(rule.blocks("MENTION", 5, yes)); // other type
+    assertFalse(rule.blocks("COMMENT", 6, yes)); // other author
+    assertFalse(rule.blocks("COMMENT", 5, q -> false)); // query does not match
+    assertEquals(1, asked.get()); // the query runs only once type and author match
+    assertTrue(
+        new Preferences.Block("", List.of("MERGED"), List.of())
+            .blocks(
+                "MERGED",
+                9,
+                q -> {
+                  throw new AssertionError("blank query is never evaluated");
+                }));
+  }
+
+  @Test
+  public void routerChecksBlocksWithTheFinalReason() throws Exception {
+    try (var store = new H2Store("jdbc:h2:mem:blocks")) {
+      List<String> asked = new ArrayList<>();
+      var router =
+          new EventRouter(
+              store,
+              EventRouter.TYPES,
+              (account, type, e) -> {
+                asked.add(account + ":" + type);
+                return type.equals("COMMENT"); // blocking COMMENT still lets MENTION through
+              },
+              (a, t, ev) -> {});
       router.receive(
           new DeliveryEvent(
-              "COMMENT", "m", 6, 1, "app", 12, "/c/12", 100, Set.of(), Set.of(), Set.of(7),
+              "COMMENT", "c", 6, 7, "app", 12, "/c/12", 100, Set.of(), Set.of(), Set.of(9),
               Set.of()));
-      assertEquals(
-          List.of("MENTION", "MERGED", "MERGED"),
-          store.page(7, "all", null, Long.MAX_VALUE, 50).stream()
-              .map(Notification::type)
-              .sorted()
-              .toList());
-      assertEquals(
-          Set.of("sandbox2", "infra", "app"),
-          Set.copyOf(
-              store.page(7, "all", null, Long.MAX_VALUE, 50).stream()
-                  .map(Notification::project)
-                  .toList()));
+      assertTrue(store.page(7, "all", null, Long.MAX_VALUE, 50).isEmpty());
+      assertEquals("MENTION", store.page(9, "all", null, Long.MAX_VALUE, 50).get(0).type());
+      assertEquals(Set.of("7:COMMENT", "9:MENTION"), Set.copyOf(asked));
     }
   }
 }

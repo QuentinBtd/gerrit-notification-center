@@ -154,30 +154,25 @@ public class StoreTest {
       assertEquals(1, store.preferences(7).subscriptions.size());
       assertEquals("drawer", store.preferences(7).bell);
       assertTrue(store.preferences(8).subscriptions.isEmpty());
-      p.mutes = new Preferences.Mutes();
-      p.mutes.types = List.of("MERGED");
-      p.mutes.projects = List.of("sandbox", "infra/*");
-      p.mutes.accounts = List.of("42");
+      p.blocks =
+          List.of(
+              new Preferences.Block("project:^infra/.*", List.of("COMMENT"), List.of("42", "43")),
+              new Preferences.Block("", List.of("MERGED"), List.of()));
       store.savePreferences(7, p);
-      var mutes = store.preferences(7).mutes;
-      assertEquals(List.of("MERGED"), mutes.types);
-      assertEquals(List.of("infra/*", "sandbox"), mutes.projects);
-      assertEquals(List.of("42"), mutes.accounts);
-      p.mutes = null; // omitted: kept
+      var blocks = store.preferences(7).blocks;
+      assertEquals(2, blocks.size());
+      assertEquals("project:^infra/.*", blocks.get(0).query);
+      assertEquals(List.of("COMMENT"), blocks.get(0).types);
+      assertEquals(List.of("42", "43"), blocks.get(0).accounts);
+      assertEquals("", blocks.get(1).query);
+      assertTrue(blocks.get(1).accounts.isEmpty());
+      p.blocks = null; // omitted: kept
       store.savePreferences(7, p);
-      assertEquals(List.of("42"), store.mutes(7).accounts);
-      try (var c = java.sql.DriverManager.getConnection("jdbc:h2:mem:preferences", "sa", "");
-          var s = c.createStatement()) {
-        s.execute("INSERT INTO mutes VALUES (7,'branches','main')"); // a newer build's kind
-      }
-      p.mutes = new Preferences.Mutes();
+      assertEquals(2, store.blocks(7).size());
+      p.blocks = List.of();
       store.savePreferences(7, p);
-      assertTrue(store.preferences(7).mutes.projects.isEmpty());
-      try (var c = java.sql.DriverManager.getConnection("jdbc:h2:mem:preferences", "sa", "");
-          var s = c.createStatement();
-          var r = s.executeQuery("SELECT COUNT(*) FROM mutes WHERE kind='branches'")) {
-        assertTrue(r.next() && r.getInt(1) == 1);
-      }
+      assertTrue(store.blocks(7).isEmpty());
+      assertTrue(store.blocks(8).isEmpty());
     }
   }
 }
