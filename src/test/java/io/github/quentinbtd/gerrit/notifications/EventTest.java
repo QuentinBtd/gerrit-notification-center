@@ -234,6 +234,7 @@ public class EventTest {
     try (var store = new H2Store("jdbc:h2:mem:mutes")) {
       var router = new EventRouter(store, EventRouter.TYPES, (a, t, ev) -> {});
       var p = new Preferences();
+      p.mutes = new Preferences.Mutes();
       p.mutes.types = List.of("COMMENT"); // still allows MENTION
       p.mutes.accounts = List.of("5");
       p.mutes.projects = List.of("infra/*", "sandbox");

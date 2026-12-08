@@ -53,5 +53,6 @@ public final class Preferences {
     }
   }
 
-  public Mutes mutes = new Mutes();
+  /** Null when a PUT omits it (an older client): the saved rules are then left untouched. */
+  public Mutes mutes;
 }

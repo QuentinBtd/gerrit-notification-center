@@ -113,15 +113,22 @@ public final class H2Store implements NotificationStore {
     }
     var subs = subscriptions(account);
     if (subs.containsKey(account)) p.subscriptions = subs.get(account);
+    p.mutes = mutes(account);
+    return p;
+  }
+
+  @Override
+  public synchronized Preferences.Mutes mutes(int account) throws SQLException {
+    var m = new Preferences.Mutes();
     try (var s =
         connection.prepareStatement(
             "SELECT kind,item FROM mutes WHERE account_id=? ORDER BY kind,item")) {
       s.setInt(1, account);
       try (var r = s.executeQuery()) {
-        while (r.next()) mutes(p.mutes, r.getString(1)).add(r.getString(2));
+        while (r.next()) mutes(m, r.getString(1)).add(r.getString(2));
       }
     }
-    return p;
+    return m;
   }
 
   @Override
@@ -135,7 +142,10 @@ public final class H2Store implements NotificationStore {
         var insert =
             connection.prepareStatement(
                 "INSERT INTO subscriptions(account_id,position,query,types) VALUES (?,?,?,?)");
-        var clearMutes = connection.prepareStatement("DELETE FROM mutes WHERE account_id=?");
+        var clearMutes =
+            connection.prepareStatement(
+                // Only the kinds this build writes: rows from a newer build survive a downgrade.
+                "DELETE FROM mutes WHERE account_id=? AND kind IN ('types','projects','accounts')");
         var mute =
             connection.prepareStatement("INSERT INTO mutes(account_id,kind,item) VALUES (?,?,?)")) {
       merge.setInt(1, account);
@@ -153,15 +163,17 @@ public final class H2Store implements NotificationStore {
         insert.setString(4, String.join(",", sub.types));
         insert.executeUpdate();
       }
-      clearMutes.setInt(1, account);
-      clearMutes.executeUpdate();
-      for (String kind : List.of("types", "projects", "accounts"))
-        for (String item : new TreeSet<>(mutes(p.mutes, kind))) {
-          mute.setInt(1, account);
-          mute.setString(2, kind);
-          mute.setString(3, item);
-          mute.executeUpdate();
-        }
+      if (p.mutes != null) { // null: omitted by the client, keep the saved rules
+        clearMutes.setInt(1, account);
+        clearMutes.executeUpdate();
+        for (String kind : List.of("types", "projects", "accounts"))
+          for (String item : new TreeSet<>(mutes(p.mutes, kind))) {
+            mute.setInt(1, account);
+            mute.setString(2, kind);
+            mute.setString(3, item);
+            mute.executeUpdate();
+          }
+      }
       connection.commit();
     } catch (SQLException e) {
       connection.rollback();

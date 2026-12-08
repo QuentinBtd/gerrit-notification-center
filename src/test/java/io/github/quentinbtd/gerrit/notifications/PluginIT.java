@@ -168,6 +168,7 @@ public class PluginIT extends LightweightPluginDaemonTest {
   @Test
   public void blockedAccountsProjectsAndTypesAreNeverDelivered() throws Exception {
     var prefs = subscribedToNewChanges(false);
+    prefs.mutes = new Preferences.Mutes();
     try {
       prefs.mutes.accounts = List.of("no-such-account-xyz");
       var unknown = userRestSession.put(PREFS, prefs);
@@ -177,6 +178,15 @@ public class PluginIT extends LightweightPluginDaemonTest {
       prefs.mutes.types = List.of("NOT_A_TYPE");
       userRestSession.put(PREFS, prefs).assertBadRequest();
       prefs.mutes.types = List.of();
+      // "Name <email>" would match secondary emails without Gerrit's visibility check.
+      prefs.mutes.accounts = List.of("Admin <" + admin.email() + ">");
+      var formatted = userRestSession.put(PREFS, prefs);
+      formatted.assertBadRequest();
+      assertThat(formatted.getEntityContent()).contains("plain email");
+      prefs.mutes.accounts = List.of();
+      prefs.mutes.projects = List.of("infra/*/prod");
+      userRestSession.put(PREFS, prefs).assertBadRequest();
+      prefs.mutes.projects = List.of();
 
       userRestSession.put(PREFS, prefs).assertOK();
       int before = count("?type=NEW_CHANGE");
@@ -197,6 +207,23 @@ public class PluginIT extends LightweightPluginDaemonTest {
       userRestSession.put(PREFS, prefs).assertOK();
       createChange();
       assertThat(count("?type=NEW_CHANGE")).isEqualTo(before + 1);
+
+      // A client unaware of mutes (field omitted) leaves the saved rules alone.
+      userRestSession.put(PREFS, subscribedToNewChanges(true)).assertOK();
+      assertThat(userRestSession.get(PREFS).getEntityContent())
+          .contains("\"mutes\":{\"types\":[\"NEW_CHANGE\"]");
+
+      // A blocked bot that is later deactivated reads back as its ID and still saves.
+      var bot = accountCreator.create("nc-mute-bot", "nc-mute-bot@example.com", "Mute Bot", null);
+      prefs.mutes.types = List.of();
+      prefs.mutes.accounts = List.of("nc-mute-bot");
+      userRestSession.put(PREFS, prefs).assertOK();
+      gApi.accounts().id(bot.id().get()).setActive(false);
+      String id = Integer.toString(bot.id().get());
+      assertThat(userRestSession.get(PREFS).getEntityContent())
+          .contains("\"accounts\":[\"" + id + "\"]");
+      prefs.mutes.accounts = List.of(id);
+      userRestSession.put(PREFS, prefs).assertOK();
     } finally {
       userRestSession.put(PREFS, new Preferences()).assertOK();
       projectOperations

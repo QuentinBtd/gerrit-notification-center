@@ -12,7 +12,11 @@ import java.util.*;
 
 /** GET/PUT /accounts/self/notification-center~preferences (own account only). */
 public final class PreferencesRest {
-  static final int MAX_SUBSCRIPTIONS = 50, MAX_QUERY = 2048, MAX_MUTES = 100, MAX_PROJECT = 1024;
+  static final int MAX_SUBSCRIPTIONS = 50,
+      MAX_QUERY = 2048,
+      MAX_MUTES = 100,
+      MAX_PROJECT = 1024,
+      MAX_ACCOUNT = 255;
 
   private PreferencesRest() {}
 
@@ -31,17 +35,37 @@ public final class PreferencesRest {
     private final NotificationStore store;
     private final Settings settings;
     private final AccountCache accounts;
+    private final AccountResolver resolver;
 
     @Inject
     Get(
         Provider<CurrentUser> user,
         NotificationStore store,
         Settings settings,
-        AccountCache accounts) {
+        AccountCache accounts,
+        AccountResolver resolver) {
       this.user = user;
       this.store = store;
       this.settings = settings;
       this.accounts = accounts;
+      this.resolver = resolver;
+    }
+
+    /**
+     * The username only while it still resolves to this account for the caller (active, visible);
+     * otherwise the stored ID, which PUT keeps as is.
+     */
+    private String display(String id) throws Exception {
+      var name = accounts.get(Account.id(Integer.parseInt(id))).flatMap(s -> s.userName());
+      if (name.isEmpty()) return id;
+      try {
+        return Integer.toString(resolver.resolve(name.get()).asUnique().account().id().get())
+                .equals(id)
+            ? name.get()
+            : id;
+      } catch (UnprocessableEntityException e) {
+        return id;
+      }
     }
 
     @Override
@@ -49,15 +73,9 @@ public final class PreferencesRest {
       int account = GetNotifications.account(user.get(), r);
       if (!settings.enabled) throw new ResourceConflictException("notification-center disabled");
       var prefs = store.preferences(account);
-      // Usernames read better than IDs; either one resolves again on the next PUT.
-      prefs.mutes.accounts =
-          prefs.mutes.accounts.stream()
-              .map(id ->
-                  accounts
-                      .get(Account.id(Integer.parseInt(id)))
-                      .flatMap(s -> s.userName())
-                      .orElse(id))
-              .toList();
+      List<String> shown = new ArrayList<>();
+      for (String id : prefs.mutes.accounts) shown.add(display(id));
+      prefs.mutes.accounts = shown;
       return Response.ok(prefs);
     }
   }
@@ -113,16 +131,32 @@ public final class PreferencesRest {
           throw new BadRequestException("invalid query \"" + sub.query + "\": " + e.getMessage());
         }
       }
-      var mutes = in.mutes == null ? new Preferences.Mutes() : in.mutes;
-      in.mutes = mutes;
+      if (in.mutes != null) validate(account, in.mutes);
+      store.savePreferences(account, in);
+      return get.apply(r);
+    }
+
+    private void validate(int account, Preferences.Mutes mutes) throws Exception {
+      var stored = store.mutes(account);
       mutes.types = cleaned(mutes.types, "types");
       if (!EventRouter.TYPES.containsAll(mutes.types))
         throw new BadRequestException("invalid blocked types");
       mutes.projects = cleaned(mutes.projects, "projects");
       for (String p : mutes.projects)
         if (p.length() > MAX_PROJECT) throw new BadRequestException("project name too long");
+        else if (p.indexOf('*') >= 0 && p.indexOf('*') < p.length() - 1)
+          throw new BadRequestException("\"*\" is only allowed at the end of a project");
       List<String> ids = new ArrayList<>();
       for (String a : cleaned(mutes.accounts, "accounts")) {
+        // A saved ID stays even once its account is inactive or hidden from the caller.
+        if (stored.accounts.contains(a)) {
+          ids.add(a);
+          continue;
+        }
+        if (a.length() > MAX_ACCOUNT) throw new BadRequestException("account reference too long");
+        // "Name <email>" matches secondary emails without Gerrit's visibility check.
+        if (a.contains("<") || a.contains(">"))
+          throw new BadRequestException("use a username or a plain email, not \"Name <email>\"");
         try {
           ids.add(Integer.toString(resolver.resolve(a).asUnique().account().id().get()));
         } catch (UnprocessableEntityException e) { // unknown, ambiguous or not visible
@@ -130,8 +164,6 @@ public final class PreferencesRest {
         }
       }
       mutes.accounts = ids;
-      store.savePreferences(account, in);
-      return get.apply(r);
     }
   }
 }

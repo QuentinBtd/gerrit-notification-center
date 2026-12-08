@@ -61,9 +61,11 @@ match.
 `mutes` blocks alerts before they are stored: nothing reaches the inbox, email or browser for
 an alert whose reason is in `types` (any notification type, so blocking `COMMENT` still lets
 `MENTION` through), whose project is in `projects` (exact name, or a prefix ending in `*`), or
-whose author is in `accounts`. Accounts accept anything Gerrit resolves to one visible account
-(username, email, ID; `400` otherwise) and read back as usernames. At most 100 entries per list.
-Already received notifications are not affected.
+whose author is in `accounts`. `*` is only allowed at the end of a project. Accounts accept a
+username, a plain email or an ID that resolves to one visible, active account (`400` otherwise;
+`Name <email>` is refused). They read back as usernames, or as IDs once the account is inactive
+or hidden; a saved ID is kept as is. At most 100 entries per list. Omitting `mutes` leaves the
+saved rules unchanged. Already received notifications are not affected.
 
 ## Errors
 
