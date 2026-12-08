@@ -66,6 +66,8 @@ public final class PreferencesRest {
                 .get(Account.id(Integer.parseInt(id)))
                 .filter(visible::canSee)
                 .flatMap(s -> s.userName())
+                // A digits-only label would read as another account's ID in the form.
+                .filter(n -> !n.chars().allMatch(Character::isDigit))
                 .orElse(id));
       return Response.ok(prefs);
     }
