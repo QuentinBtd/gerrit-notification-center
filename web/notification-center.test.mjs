@@ -233,6 +233,50 @@ test('Settings tab edits delivery channels and query subscriptions without polli
   } finally {await w.happyDOM.close();}
 });
 
+test('Settings tab edits block rules like subscriptions',async()=>{
+  const {w,screen,calls}=await harness({prefs:{email:false,browser:false,bell:'dropdown',subscriptions:[],blocks:[]}});
+  const root=screen.shadowRoot;
+  try {
+    btn(root,'Settings').click();await settle();
+    btn(root,'Add block rule').click();
+    const row=root.querySelector('input[aria-label="Block query"]').parentElement;
+    assert.ok([...row.querySelectorAll('input[type=checkbox]')].every(b=>!b.checked),'a new rule blocks nothing until a type is picked');
+    const q=row.querySelector('input[aria-label="Block query"]');q.value='project:^infra/.*';q.dispatchEvent(new w.Event('input'));
+    [...row.querySelectorAll('label')].find(l=>l.textContent==='Comment').querySelector('input').click();
+    const from=row.querySelector('input[aria-label="Block authors"]');from.value=' ci-bot, jenkins@example.com ';from.dispatchEvent(new w.Event('input'));
+    btn(root,'Save settings').click();await settle();
+    assert.deepEqual(JSON.parse(JSON.stringify(calls.filter(c=>c[0]==='put').at(-1)[2].blocks)),
+      [{query:'project:^infra/.*',types:['COMMENT'],accounts:['ci-bot','jenkins@example.com']}]);
+    btn(root,'Remove block rule').click();
+    assert.equal(root.querySelector('input[aria-label="Block query"]'),null);
+    assert.equal(root.activeElement,btn(root,'Add block rule'));
+  } finally {await w.happyDOM.close();}
+});
+
+test('an older server without blocks gets no Blocked controls',async()=>{
+  const {screen}=await harness({prefs:{email:false,browser:false,bell:'dropdown',subscriptions:[]}});
+  const root=screen.shadowRoot;
+  try {
+    btn(root,'Settings').click();await settle();
+    assert.doesNotMatch(root.textContent,/Blocked/);
+    assert.equal(btn(root,'Add block rule'),null);
+  } finally {await screen.ownerDocument.defaultView.happyDOM.close();}
+});
+
+test('blocked authors show their label and send back the saved ID',async()=>{
+  const {w,screen,calls}=await harness({prefs:{email:false,browser:false,bell:'dropdown',subscriptions:[],
+    blocks:[{query:'',types:['COMMENT'],accounts:['1001','1002'],names:{'1001':'ci-bot','1002':'1002'}}]}});
+  const root=screen.shadowRoot;
+  try {
+    btn(root,'Settings').click();await settle();
+    const from=root.querySelector('input[aria-label="Block authors"]');
+    assert.equal(from.value,'ci-bot 1002');
+    from.value='ci-bot 1002 other';from.dispatchEvent(new w.Event('input'));
+    btn(root,'Save settings').click();await settle();
+    assert.deepEqual(calls.filter(c=>c[0]==='put').at(-1)[2].blocks[0].accounts,['1001','1002','other']);
+  } finally {await w.happyDOM.close();}
+});
+
 test('bell shows browser notifications only for new unread items once permission is granted',async()=>{
   const shown=[];
   const setup=w=>{w.Notification=class {constructor(title,o){shown.push([title,o.tag]);} static permission='granted';};};

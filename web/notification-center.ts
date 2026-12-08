@@ -19,7 +19,8 @@ interface Page {items: Item[]; next?: number}
 type BellMode = 'dropdown' | 'drawer' | 'page';
 interface Count {unread: number; latest: number; pollSeconds: number; browser: boolean; bell?: BellMode}
 interface Subscription {query: string; types: string[]}
-interface Prefs {email: boolean; browser: boolean; bell: BellMode; subscriptions: Subscription[]}
+interface Block {query: string; types: string[]; accounts: string[]; names?: Record<string, string>}
+interface Prefs {email: boolean; browser: boolean; bell: BellMode; subscriptions: Subscription[]; blocks?: Block[]}
 declare const Gerrit: {install(callback: (plugin: PluginApi) => void): void};
 const path = '/accounts/self/notification-center~notifications';
 const prefsPath = '/accounts/self/notification-center~preferences';
@@ -348,10 +349,44 @@ class Inbox extends HTMLElement {
       row.append(q, kinds, remove);
       form.append(row);
     });
+    const more = document.createElement('div'); more.className = 'bar';
+    more.append(this.button('add', 'Add subscription', () => {prefs.subscriptions.push({query: '', types: [...subscribable]}); this.render();}, true));
+    form.append(more);
+    // An older server omits blocks and would ignore them: no controls rather than a false "Saved".
+    const blocks = prefs.blocks;
+    if (blocks) {
+      form.append(heading('Blocked'), hint('Never notify about alerts matching a rule: its types, and when set, its change search query and authors.'));
+      blocks.forEach((rule, i) => {
+        const row = document.createElement('div'); row.className = 'sub';
+        const q = document.createElement('input'); q.type = 'text'; q.value = rule.query; q.placeholder = 'Any change, or e.g. project:^infra/.*';
+        q.setAttribute('aria-label', 'Block query'); q.disabled = this.busy; q.oninput = () => {rule.query = q.value;};
+        const kinds = document.createElement('div'); kinds.className = 'kinds';
+        for (const t of Object.keys(types)) kinds.append(check(types[t][1], rule.types.includes(t), on => {rule.types = on ? [...rule.types, t] : rule.types.filter(x => x !== t);}));
+        // Authors are IDs shown by their label; an unchanged label goes back as its ID.
+        const label = (id: string) => rule.names?.[id] ?? id;
+        const ids = new Map(rule.accounts.map(id => [label(id), id]));
+        const from = document.createElement('input'); from.type = 'text'; from.value = rule.accounts.map(label).join(' ');
+        from.placeholder = 'From anyone, or usernames/emails: ci-bot jenkins@example.com';
+        from.setAttribute('aria-label', 'Block authors'); from.disabled = this.busy;
+        from.oninput = () => {rule.accounts = from.value.split(/[\s,]+/).filter(Boolean).map(s => ids.get(s) ?? s);};
+        const remove = this.button('delete', 'Remove block rule', () => {
+          blocks.splice(i, 1); this.render();
+          const left = blocks.length;
+          this.shadowRoot!.querySelector<HTMLElement>(left ? `[data-focus="unblock-${Math.min(i, left - 1)}"]` : '[data-focus="Add block rule"]')?.focus();
+        });
+        remove.dataset.focus = `unblock-${i}`;
+        const by = document.createElement('label'); by.className = 'from'; by.append('From', from);
+        row.append(q, kinds, by, remove);
+        form.append(row);
+      });
+      const more = document.createElement('div'); more.className = 'bar';
+      // No type checked: saving an untouched new rule fails instead of blocking everything.
+      more.append(this.button('add', 'Add block rule', () => {blocks.push({query: '', types: [], accounts: []}); this.render();}, true));
+      form.append(more);
+    }
     const actions = document.createElement('div'); actions.className = 'bar';
     const grow = document.createElement('span'); grow.className = 'grow';
-    actions.append(this.button('add', 'Add subscription', () => {prefs.subscriptions.push({query: '', types: [...subscribable]}); this.render();}, true),
-      grow, this.button('save', 'Save settings', () => void this.savePrefs(), true));
+    actions.append(grow, this.button('save', 'Save settings', () => void this.savePrefs(), true));
     form.append(actions);
     if (this.message) {const m = document.createElement('p'); m.setAttribute('role', 'status'); m.className = 'meta'; m.textContent = this.message; form.append(m);}
     panel.append(form);
@@ -418,6 +453,7 @@ input[type=checkbox]{margin:0;flex:none}
 .sub{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border-color)}
 .sub input[type=text]{flex:1 1 20rem;font:inherit;color:inherit;background:var(--background-color-primary);border:1px solid var(--border-color);border-radius:6px;padding:5px 8px}
 .kinds{display:flex;flex-wrap:wrap;gap:0 12px}
+.settings label.from{flex:1 1 20rem}
 .bell{position:relative;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;color:var(--header-text-color,inherit)}
 .bell:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
 .bell:active{background:color-mix(in srgb,currentColor 12%,transparent)}

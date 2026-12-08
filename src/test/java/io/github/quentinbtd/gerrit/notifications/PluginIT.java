@@ -24,6 +24,7 @@ import com.google.inject.AbstractModule;
 import com.google.inject.Inject;
 import com.google.inject.util.Modules;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
@@ -163,6 +164,96 @@ public class PluginIT extends LightweightPluginDaemonTest {
     prefs.subscriptions =
         List.of(new Preferences.Subscription("project:" + project.get(), List.of("NEW_CHANGE")));
     return prefs;
+  }
+
+  private Preferences blocking(Preferences.Block... rules) {
+    var prefs = subscribedToNewChanges(false);
+    prefs.blocks = new ArrayList<>(List.of(rules));
+    return prefs;
+  }
+
+  private static Preferences.Block rule(String query, List<String> types, String... accounts) {
+    return new Preferences.Block(query, types, new ArrayList<>(List.of(accounts)));
+  }
+
+  private void assertRejected(Preferences prefs, String message) throws Exception {
+    var response = userRestSession.put(PREFS, prefs);
+    response.assertBadRequest();
+    assertThat(response.getEntityContent()).contains(message);
+  }
+
+  @Test
+  public void blockRulesCombineQueryTypesAndAuthors() throws Exception {
+    var newChange = List.of("NEW_CHANGE");
+    try {
+      assertRejected(blocking(rule("", newChange, "no-such-account-xyz")), "unknown account");
+      assertRejected(blocking(rule("", List.of("NOT_A_TYPE"))), "at least one valid type");
+      assertRejected(blocking(rule("", List.of())), "at least one valid type");
+      assertRejected(blocking(rule("bogus-operator:x", newChange)), "invalid query");
+      // "Name <email>" would match secondary emails without Gerrit's visibility check.
+      assertRejected(blocking(rule("", newChange, "Admin <" + admin.email() + ">")), "plain email");
+
+      userRestSession.put(PREFS, blocking()).assertOK();
+      int before = count("?type=NEW_CHANGE");
+      createChange();
+      assertThat(count("?type=NEW_CHANGE")).isEqualTo(before + 1); // control: no rule
+
+      // Every condition of a rule must hold: a query on another project blocks nothing.
+      userRestSession
+          .put(PREFS, blocking(rule("project:other-" + project.get(), newChange, admin.email())))
+          .assertOK();
+      createChange();
+      assertThat(count("?type=NEW_CHANGE")).isEqualTo(before + 2);
+
+      // Query, type and author all match (the email resolves to an ID shown with a label).
+      userRestSession
+          .put(PREFS, blocking(rule("project:" + project.get(), newChange, admin.email())))
+          .assertOK();
+      String adminId = Integer.toString(admin.id().get());
+      String stored = userRestSession.get(PREFS).getEntityContent();
+      assertThat(stored).contains("\"accounts\":[\"" + adminId + "\"]");
+      assertThat(stored).contains("\"names\":{\"" + adminId + "\":\"" + admin.username() + "\"}");
+      createChange();
+      // Queries run as the recipient: admin's change is not the user's own, so it is delivered.
+      userRestSession.put(PREFS, blocking(rule("owner:self", newChange))).assertOK();
+      createChange();
+      assertThat(count("?type=NEW_CHANGE")).isEqualTo(before + 3);
+      // A blank author is refused rather than widened to "anyone"; the saved rule stays.
+      var blank = blocking(rule("", newChange));
+      blank.blocks.get(0).accounts = new ArrayList<>(java.util.Arrays.asList((String) null));
+      assertRejected(blank, "blank account");
+      assertThat(userRestSession.get(PREFS).getEntityContent()).contains("owner:self");
+      // A rule with only a type blocks it from anyone, anywhere.
+      userRestSession.put(PREFS, blocking(rule("", newChange))).assertOK();
+      createChange();
+      assertThat(count("?type=NEW_CHANGE")).isEqualTo(before + 3);
+
+      // A client unaware of blocks (field omitted) leaves the saved rules alone.
+      userRestSession.put(PREFS, subscribedToNewChanges(true)).assertOK();
+      assertThat(userRestSession.get(PREFS).getEntityContent())
+          .contains("\"blocks\":[{\"query\":\"\",\"types\":[\"NEW_CHANGE\"]");
+
+      // A blocked bot that is later deactivated keeps its ID and still saves.
+      var bot = accountCreator.create("nc-mute-bot", "nc-mute-bot@example.com", "Mute Bot", null);
+      userRestSession.put(PREFS, blocking(rule("", newChange, "nc-mute-bot"))).assertOK();
+      gApi.accounts().id(bot.id().get()).setActive(false);
+      String id = Integer.toString(bot.id().get());
+      assertThat(userRestSession.get(PREFS).getEntityContent())
+          .contains("\"accounts\":[\"" + id + "\"]");
+      userRestSession.put(PREFS, blocking(rule("", newChange, id))).assertOK();
+      // A new rule never targets an inactive account, even by ID.
+      userRestSession.put(PREFS, blocking()).assertOK();
+      assertRejected(blocking(rule("", newChange, id)), "unknown account");
+    } finally {
+      var clear = new Preferences();
+      clear.blocks = List.of();
+      userRestSession.put(PREFS, clear).assertOK();
+      projectOperations
+          .project(project)
+          .forUpdate()
+          .add(block(Permission.READ).ref("refs/*").group(SystemGroupBackend.REGISTERED_USERS))
+          .update();
+    }
   }
 
   @Test

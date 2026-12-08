@@ -228,4 +228,51 @@ public class EventTest {
     assertTrue(resolver.mentions(null).isEmpty());
     assertTrue(resolver.mentions("ordinary a@example.org @unknown").isEmpty());
   }
+
+  @Test
+  public void blockRulesNeedEveryConditionAndQueryOnlyLast() {
+    var rule = new Preferences.Block("project:^infra/.*", List.of("COMMENT"), List.of("5"));
+    var asked = new AtomicInteger();
+    java.util.function.Predicate<String> yes =
+        q -> {
+          asked.incrementAndGet();
+          return true;
+        };
+    assertTrue(rule.blocks("COMMENT", 5, yes));
+    assertFalse(rule.blocks("MENTION", 5, yes)); // other type
+    assertFalse(rule.blocks("COMMENT", 6, yes)); // other author
+    assertFalse(rule.blocks("COMMENT", 5, q -> false)); // query does not match
+    assertEquals(1, asked.get()); // the query runs only once type and author match
+    assertTrue(
+        new Preferences.Block("", List.of("MERGED"), List.of())
+            .blocks(
+                "MERGED",
+                9,
+                q -> {
+                  throw new AssertionError("blank query is never evaluated");
+                }));
+  }
+
+  @Test
+  public void routerChecksBlocksWithTheFinalReason() throws Exception {
+    try (var store = new H2Store("jdbc:h2:mem:blocks")) {
+      List<String> asked = new ArrayList<>();
+      var router =
+          new EventRouter(
+              store,
+              EventRouter.TYPES,
+              (account, type, e) -> {
+                asked.add(account + ":" + type);
+                return type.equals("COMMENT"); // blocking COMMENT still lets MENTION through
+              },
+              (a, t, ev) -> {});
+      router.receive(
+          new DeliveryEvent(
+              "COMMENT", "c", 6, 7, "app", 12, "/c/12", 100, Set.of(), Set.of(), Set.of(9),
+              Set.of()));
+      assertTrue(store.page(7, "all", null, Long.MAX_VALUE, 50).isEmpty());
+      assertEquals("MENTION", store.page(9, "all", null, Long.MAX_VALUE, 50).get(0).type());
+      assertEquals(Set.of("7:COMMENT", "9:MENTION"), Set.copyOf(asked));
+    }
+  }
 }

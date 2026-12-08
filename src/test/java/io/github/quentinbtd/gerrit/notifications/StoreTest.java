@@ -154,6 +154,25 @@ public class StoreTest {
       assertEquals(1, store.preferences(7).subscriptions.size());
       assertEquals("drawer", store.preferences(7).bell);
       assertTrue(store.preferences(8).subscriptions.isEmpty());
+      p.blocks =
+          List.of(
+              new Preferences.Block("project:^infra/.*", List.of("COMMENT"), List.of("42", "43")),
+              new Preferences.Block("", List.of("MERGED"), List.of()));
+      store.savePreferences(7, p);
+      var blocks = store.preferences(7).blocks;
+      assertEquals(2, blocks.size());
+      assertEquals("project:^infra/.*", blocks.get(0).query);
+      assertEquals(List.of("COMMENT"), blocks.get(0).types);
+      assertEquals(List.of("42", "43"), blocks.get(0).accounts);
+      assertEquals("", blocks.get(1).query);
+      assertTrue(blocks.get(1).accounts.isEmpty());
+      p.blocks = null; // omitted: kept
+      store.savePreferences(7, p);
+      assertEquals(2, store.blocks(7).size());
+      p.blocks = List.of();
+      store.savePreferences(7, p);
+      assertTrue(store.blocks(7).isEmpty());
+      assertTrue(store.blocks(8).isEmpty());
     }
   }
 }
