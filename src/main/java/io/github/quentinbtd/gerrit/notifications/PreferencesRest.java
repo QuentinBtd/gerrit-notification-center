@@ -155,7 +155,8 @@ public final class PreferencesRest {
         throw new BadRequestException("at most " + MAX_ACCOUNTS + " accounts per rule");
       Set<String> ids = new TreeSet<>();
       for (String ref : refs) {
-        if (ref == null || ref.isBlank()) continue;
+        // Dropping it would leave an empty list, which means "any author".
+        if (ref == null || ref.isBlank()) throw new BadRequestException("blank account");
         String a = ref.trim();
         // A saved ID stays even once its account is inactive or hidden from the caller.
         if (saved.contains(a)) {

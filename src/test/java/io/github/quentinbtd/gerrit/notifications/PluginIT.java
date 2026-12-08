@@ -214,10 +214,19 @@ public class PluginIT extends LightweightPluginDaemonTest {
       assertThat(stored).contains("\"accounts\":[\"" + adminId + "\"]");
       assertThat(stored).contains("\"names\":{\"" + adminId + "\":\"" + admin.username() + "\"}");
       createChange();
+      // Queries run as the recipient: admin's change is not the user's own, so it is delivered.
+      userRestSession.put(PREFS, blocking(rule("owner:self", newChange))).assertOK();
+      createChange();
+      assertThat(count("?type=NEW_CHANGE")).isEqualTo(before + 3);
+      // A blank author is refused rather than widened to "anyone"; the saved rule stays.
+      var blank = blocking(rule("", newChange));
+      blank.blocks.get(0).accounts = new ArrayList<>(java.util.Arrays.asList((String) null));
+      assertRejected(blank, "blank account");
+      assertThat(userRestSession.get(PREFS).getEntityContent()).contains("owner:self");
       // A rule with only a type blocks it from anyone, anywhere.
       userRestSession.put(PREFS, blocking(rule("", newChange))).assertOK();
       createChange();
-      assertThat(count("?type=NEW_CHANGE")).isEqualTo(before + 2);
+      assertThat(count("?type=NEW_CHANGE")).isEqualTo(before + 3);
 
       // A client unaware of blocks (field omitted) leaves the saved rules alone.
       userRestSession.put(PREFS, subscribedToNewChanges(true)).assertOK();
