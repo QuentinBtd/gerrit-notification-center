@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/QuentinBtd/gerrit-notification-center/compare/v0.3.1...v0.4.0) (2026-12-08)
+
+
+### Features
+
+* support Gerrit 3.15 ([#39](https://github.com/QuentinBtd/gerrit-notification-center/issues/39)) ([70c0ee4](https://github.com/QuentinBtd/gerrit-notification-center/commit/70c0ee41cd09d3813615cbd0641212a20f89b0a1))
+
 ## [0.3.1](https://github.com/QuentinBtd/gerrit-notification-center/compare/v0.3.0...v0.3.1) (2026-12-06)
 
 
