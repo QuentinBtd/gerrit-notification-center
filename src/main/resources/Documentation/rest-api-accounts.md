@@ -48,7 +48,8 @@ indistinguishable.
 GET /accounts/self/@PLUGIN@~preferences
 PUT /accounts/self/@PLUGIN@~preferences
 {"email": true, "browser": false, "bell": "dropdown",
- "subscriptions": [{"query": "project:^team/.*", "types": ["NEW_CHANGE", "MERGED"]}]}
+ "subscriptions": [{"query": "project:^team/.*", "types": ["NEW_CHANGE", "MERGED"]}],
+ "mutes": {"types": ["PATCHSET"], "projects": ["sandbox", "infra/*"], "accounts": ["ci-bot"]}}
 ```
 
 `bell` is what the header bell opens: `dropdown` (default), `drawer` or `page`.
@@ -56,6 +57,13 @@ Subscription `types` are `NEW_CHANGE`, `PATCHSET`, `COMMENT`, `MERGED`, `ABANDON
 are validated with Gerrit's change query parser (`400` on error); at most 50 subscriptions of
 2048 characters each. Index-only operators that cannot be evaluated on a single change never
 match.
+
+`mutes` blocks alerts before they are stored: nothing reaches the inbox, email or browser for
+an alert whose reason is in `types` (any notification type, so blocking `COMMENT` still lets
+`MENTION` through), whose project is in `projects` (exact name, or a prefix ending in `*`), or
+whose author is in `accounts`. Accounts accept anything Gerrit resolves to one visible account
+(username, email, ID; `400` otherwise) and read back as usernames. At most 100 entries per list.
+Already received notifications are not affected.
 
 ## Errors
 

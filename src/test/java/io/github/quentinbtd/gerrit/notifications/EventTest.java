@@ -228,4 +228,55 @@ public class EventTest {
     assertTrue(resolver.mentions(null).isEmpty());
     assertTrue(resolver.mentions("ordinary a@example.org @unknown").isEmpty());
   }
+
+  @Test
+  public void mutesBlockByTypeActorAndProject() throws Exception {
+    try (var store = new H2Store("jdbc:h2:mem:mutes")) {
+      var router = new EventRouter(store, EventRouter.TYPES, (a, t, ev) -> {});
+      var p = new Preferences();
+      p.mutes.types = List.of("COMMENT"); // still allows MENTION
+      p.mutes.accounts = List.of("5");
+      p.mutes.projects = List.of("infra/*", "sandbox");
+      store.savePreferences(7, p);
+      int key = 0;
+      for (var c :
+          List.of(
+              List.of("COMMENT", "6", "app"),
+              List.of("MERGED", "5", "app"),
+              List.of("MERGED", "6", "infra/x"),
+              List.of("MERGED", "6", "sandbox"),
+              List.of("MERGED", "6", "sandbox2"),
+              List.of("MERGED", "6", "infra")))
+        router.receive(
+            new DeliveryEvent(
+                c.get(0),
+                "k" + key++,
+                Integer.parseInt(c.get(1)),
+                7,
+                c.get(2),
+                12,
+                "/c/12",
+                100,
+                Set.of(),
+                Set.of(),
+                Set.of(),
+                Set.of()));
+      router.receive(
+          new DeliveryEvent(
+              "COMMENT", "m", 6, 1, "app", 12, "/c/12", 100, Set.of(), Set.of(), Set.of(7),
+              Set.of()));
+      assertEquals(
+          List.of("MENTION", "MERGED", "MERGED"),
+          store.page(7, "all", null, Long.MAX_VALUE, 50).stream()
+              .map(Notification::type)
+              .sorted()
+              .toList());
+      assertEquals(
+          Set.of("sandbox2", "infra", "app"),
+          Set.copyOf(
+              store.page(7, "all", null, Long.MAX_VALUE, 50).stream()
+                  .map(Notification::project)
+                  .toList()));
+    }
+  }
 }

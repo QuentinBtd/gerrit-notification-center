@@ -154,6 +154,17 @@ public class StoreTest {
       assertEquals(1, store.preferences(7).subscriptions.size());
       assertEquals("drawer", store.preferences(7).bell);
       assertTrue(store.preferences(8).subscriptions.isEmpty());
+      p.mutes.types = List.of("MERGED");
+      p.mutes.projects = List.of("sandbox", "infra/*");
+      p.mutes.accounts = List.of("42");
+      store.savePreferences(7, p);
+      var mutes = store.preferences(7).mutes;
+      assertEquals(List.of("MERGED"), mutes.types);
+      assertEquals(List.of("infra/*", "sandbox"), mutes.projects);
+      assertEquals(List.of("42"), mutes.accounts);
+      p.mutes = new Preferences.Mutes();
+      store.savePreferences(7, p);
+      assertTrue(store.preferences(7).mutes.projects.isEmpty());
     }
   }
 }

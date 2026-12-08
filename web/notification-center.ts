@@ -19,7 +19,8 @@ interface Page {items: Item[]; next?: number}
 type BellMode = 'dropdown' | 'drawer' | 'page';
 interface Count {unread: number; latest: number; pollSeconds: number; browser: boolean; bell?: BellMode}
 interface Subscription {query: string; types: string[]}
-interface Prefs {email: boolean; browser: boolean; bell: BellMode; subscriptions: Subscription[]}
+interface Mutes {types: string[]; projects: string[]; accounts: string[]}
+interface Prefs {email: boolean; browser: boolean; bell: BellMode; subscriptions: Subscription[]; mutes?: Mutes}
 declare const Gerrit: {install(callback: (plugin: PluginApi) => void): void};
 const path = '/accounts/self/notification-center~notifications';
 const prefsPath = '/accounts/self/notification-center~preferences';
@@ -348,6 +349,19 @@ class Inbox extends HTMLElement {
       row.append(q, kinds, remove);
       form.append(row);
     });
+    const mutes = prefs.mutes ??= {types: [], projects: [], accounts: []};
+    form.append(heading('Blocked'), hint('Never notify about these, whatever the reason (one entry per line):'));
+    const kinds = document.createElement('div'); kinds.className = 'kinds';
+    for (const t of Object.keys(types)) kinds.append(check(types[t][1], mutes.types.includes(t), on => {mutes.types = on ? [...mutes.types, t] : mutes.types.filter(x => x !== t);}));
+    form.append(kinds);
+    const lines = (label: string, key: 'projects' | 'accounts', placeholder: string) => {
+      const l = document.createElement('label'); l.className = 'mute';
+      const area = document.createElement('textarea'); area.rows = 3; area.placeholder = placeholder; area.value = mutes[key].join('\n');
+      area.disabled = this.busy; area.oninput = () => {mutes[key] = area.value.split('\n').map(s => s.trim()).filter(Boolean);};
+      l.append(label, area); return l;
+    };
+    form.append(lines('Repositories (end with * for a prefix)', 'projects', 'infra/*\nsandbox'),
+      lines('From accounts (username or email)', 'accounts', 'ci-bot'));
     const actions = document.createElement('div'); actions.className = 'bar';
     const grow = document.createElement('span'); grow.className = 'grow';
     actions.append(this.button('add', 'Add subscription', () => {prefs.subscriptions.push({query: '', types: [...subscribable]}); this.render();}, true),
@@ -418,6 +432,8 @@ input[type=checkbox]{margin:0;flex:none}
 .sub{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border-color)}
 .sub input[type=text]{flex:1 1 20rem;font:inherit;color:inherit;background:var(--background-color-primary);border:1px solid var(--border-color);border-radius:6px;padding:5px 8px}
 .kinds{display:flex;flex-wrap:wrap;gap:0 12px}
+.settings label.mute{flex-direction:column;align-items:stretch}
+.mute textarea{font:inherit;color:inherit;background:var(--background-color-primary);border:1px solid var(--border-color);border-radius:6px;padding:5px 8px;max-width:30rem}
 .bell{position:relative;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;color:var(--header-text-color,inherit)}
 .bell:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
 .bell:active{background:color-mix(in srgb,currentColor 12%,transparent)}

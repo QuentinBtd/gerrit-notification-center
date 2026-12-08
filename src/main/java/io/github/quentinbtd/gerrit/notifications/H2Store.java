@@ -55,6 +55,10 @@ public final class H2Store implements NotificationStore {
       s.execute(
           "ALTER TABLE preferences ADD COLUMN IF NOT EXISTS bell VARCHAR(16) NOT NULL DEFAULT"
               + " 'dropdown'");
+      // Same rule: an older build never reads this table, it just stops filtering.
+      s.execute(
+          "CREATE TABLE IF NOT EXISTS mutes (account_id INT NOT NULL, kind VARCHAR(16) NOT NULL,"
+              + " item VARCHAR(1024) NOT NULL, PRIMARY KEY(account_id,kind,item))");
     } catch (SQLException e) {
       connection.close();
       throw e;
@@ -109,6 +113,14 @@ public final class H2Store implements NotificationStore {
     }
     var subs = subscriptions(account);
     if (subs.containsKey(account)) p.subscriptions = subs.get(account);
+    try (var s =
+        connection.prepareStatement(
+            "SELECT kind,item FROM mutes WHERE account_id=? ORDER BY kind,item")) {
+      s.setInt(1, account);
+      try (var r = s.executeQuery()) {
+        while (r.next()) mutes(p.mutes, r.getString(1)).add(r.getString(2));
+      }
+    }
     return p;
   }
 
@@ -122,7 +134,10 @@ public final class H2Store implements NotificationStore {
         var delete = connection.prepareStatement("DELETE FROM subscriptions WHERE account_id=?");
         var insert =
             connection.prepareStatement(
-                "INSERT INTO subscriptions(account_id,position,query,types) VALUES (?,?,?,?)")) {
+                "INSERT INTO subscriptions(account_id,position,query,types) VALUES (?,?,?,?)");
+        var clearMutes = connection.prepareStatement("DELETE FROM mutes WHERE account_id=?");
+        var mute =
+            connection.prepareStatement("INSERT INTO mutes(account_id,kind,item) VALUES (?,?,?)")) {
       merge.setInt(1, account);
       merge.setBoolean(2, p.email);
       merge.setBoolean(3, p.browser);
@@ -138,6 +153,15 @@ public final class H2Store implements NotificationStore {
         insert.setString(4, String.join(",", sub.types));
         insert.executeUpdate();
       }
+      clearMutes.setInt(1, account);
+      clearMutes.executeUpdate();
+      for (String kind : List.of("types", "projects", "accounts"))
+        for (String item : new TreeSet<>(mutes(p.mutes, kind))) {
+          mute.setInt(1, account);
+          mute.setString(2, kind);
+          mute.setString(3, item);
+          mute.executeUpdate();
+        }
       connection.commit();
     } catch (SQLException e) {
       connection.rollback();
@@ -145,6 +169,15 @@ public final class H2Store implements NotificationStore {
     } finally {
       connection.setAutoCommit(true);
     }
+  }
+
+  private static List<String> mutes(Preferences.Mutes m, String kind) {
+    return switch (kind) {
+      case "types" -> m.types;
+      case "projects" -> m.projects;
+      case "accounts" -> m.accounts;
+      default -> new ArrayList<>(); // a kind from a newer build: ignored
+    };
   }
 
   @Override

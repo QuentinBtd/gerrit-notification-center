@@ -31,4 +31,27 @@ public final class Preferences {
   public String bell = "dropdown";
 
   public List<Subscription> subscriptions = new ArrayList<>();
+
+  /** Alerts never delivered to this account: any listed type, project or actor blocks one. */
+  public static final class Mutes {
+    public List<String> types = new ArrayList<>();
+
+    /** Exact names, or a prefix ending in "*" ("infra/*"). */
+    public List<String> projects = new ArrayList<>();
+
+    /** Stored as account IDs; the REST API shows usernames and accepts any account reference. */
+    public List<String> accounts = new ArrayList<>();
+
+    public boolean blocks(String type, int actor, String project) {
+      return types.contains(type)
+          || accounts.contains(Integer.toString(actor))
+          || projects.stream()
+              .anyMatch(p ->
+                  p.endsWith("*")
+                      ? project.startsWith(p.substring(0, p.length() - 1))
+                      : project.equals(p));
+    }
+  }
+
+  public Mutes mutes = new Mutes();
 }

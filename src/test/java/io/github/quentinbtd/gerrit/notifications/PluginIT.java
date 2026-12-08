@@ -166,6 +166,48 @@ public class PluginIT extends LightweightPluginDaemonTest {
   }
 
   @Test
+  public void blockedAccountsProjectsAndTypesAreNeverDelivered() throws Exception {
+    var prefs = subscribedToNewChanges(false);
+    try {
+      prefs.mutes.accounts = List.of("no-such-account-xyz");
+      var unknown = userRestSession.put(PREFS, prefs);
+      unknown.assertBadRequest();
+      assertThat(unknown.getEntityContent()).contains("unknown account");
+      prefs.mutes.accounts = List.of();
+      prefs.mutes.types = List.of("NOT_A_TYPE");
+      userRestSession.put(PREFS, prefs).assertBadRequest();
+      prefs.mutes.types = List.of();
+
+      userRestSession.put(PREFS, prefs).assertOK();
+      int before = count("?type=NEW_CHANGE");
+      createChange();
+      assertThat(count("?type=NEW_CHANGE")).isEqualTo(before + 1); // control: not blocked
+
+      prefs.mutes.accounts = List.of(admin.email()); // any reference resolves
+      userRestSession.put(PREFS, prefs).assertOK();
+      assertThat(userRestSession.get(PREFS).getEntityContent())
+          .contains("\"accounts\":[\"" + admin.username() + "\"]");
+      createChange();
+      prefs.mutes.accounts = List.of();
+      prefs.mutes.projects = List.of(project.get().substring(0, 3) + "*");
+      userRestSession.put(PREFS, prefs).assertOK();
+      createChange();
+      prefs.mutes.projects = List.of();
+      prefs.mutes.types = List.of("NEW_CHANGE");
+      userRestSession.put(PREFS, prefs).assertOK();
+      createChange();
+      assertThat(count("?type=NEW_CHANGE")).isEqualTo(before + 1);
+    } finally {
+      userRestSession.put(PREFS, new Preferences()).assertOK();
+      projectOperations
+          .project(project)
+          .forUpdate()
+          .add(block(Permission.READ).ref("refs/*").group(SystemGroupBackend.REGISTERED_USERS))
+          .update();
+    }
+  }
+
+  @Test
   public void queuedEmailIsDroppedAfterTheRecipientOptsOut() throws Exception {
     TestModule.target = "New change: " + project.get() + " #";
     TestModule.seen = new CountDownLatch(1);

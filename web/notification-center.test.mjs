@@ -233,6 +233,23 @@ test('Settings tab edits delivery channels and query subscriptions without polli
   } finally {await w.happyDOM.close();}
 });
 
+test('Settings tab blocks alerts by type, repository and account',async()=>{
+  const {w,screen,calls}=await harness({prefs:{email:false,browser:false,bell:'dropdown',subscriptions:[]}}); // no mutes: older server
+  const root=screen.shadowRoot;
+  try {
+    btn(root,'Settings').click();await settle();
+    const merged=[...root.querySelectorAll('.settings > .kinds label')].find(l=>l.textContent==='Merged');
+    merged.querySelector('input').click();
+    const [projects,accounts]=root.querySelectorAll('label.mute textarea');
+    projects.value='infra/*\n\n sandbox ';projects.dispatchEvent(new w.Event('input'));
+    accounts.value='ci-bot';accounts.dispatchEvent(new w.Event('input'));
+    btn(root,'Save settings').click();await settle();
+    const put=calls.filter(c=>c[0]==='put').at(-1)[2];
+    assert.deepEqual(JSON.parse(JSON.stringify(put.mutes)),{types:['MERGED'],projects:['infra/*','sandbox'],accounts:['ci-bot']});
+    assert.equal(root.querySelectorAll('label.mute textarea')[0].value,'infra/*\nsandbox','reloaded after save');
+  } finally {await w.happyDOM.close();}
+});
+
 test('bell shows browser notifications only for new unread items once permission is granted',async()=>{
   const shown=[];
   const setup=w=>{w.Notification=class {constructor(title,o){shown.push([title,o.tag]);} static permission='granted';};};

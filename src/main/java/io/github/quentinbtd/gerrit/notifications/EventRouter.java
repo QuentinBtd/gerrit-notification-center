@@ -42,6 +42,7 @@ public final class EventRouter {
     for (var r : recipients.entrySet()) {
       if (r.getKey() > 0
           && enabled.contains(r.getValue())
+          && !store.preferences(r.getKey()).mutes.blocks(r.getValue(), e.actor(), e.project())
           && store.insert(
               r.getKey(),
               digest(e.type() + ":" + e.key()),
