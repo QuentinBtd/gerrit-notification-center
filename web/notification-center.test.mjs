@@ -250,6 +250,20 @@ test('Settings tab blocks alerts by type, repository and account',async()=>{
   } finally {await w.happyDOM.close();}
 });
 
+test('blocked accounts show their label and send back the saved ID',async()=>{
+  const {w,screen,calls}=await harness({prefs:{email:false,browser:false,bell:'dropdown',subscriptions:[],
+    mutes:{types:[],projects:[],accounts:['1001','1002'],names:{'1001':'ci-bot','1002':'1002'}}}});
+  const root=screen.shadowRoot;
+  try {
+    btn(root,'Settings').click();await settle();
+    const accounts=root.querySelectorAll('label.mute textarea')[1];
+    assert.equal(accounts.value,'ci-bot\n1002');
+    accounts.value='ci-bot\n1002\nother';accounts.dispatchEvent(new w.Event('input'));
+    btn(root,'Save settings').click();await settle();
+    assert.deepEqual(calls.filter(c=>c[0]==='put').at(-1)[2].mutes.accounts,['1001','1002','other']);
+  } finally {await w.happyDOM.close();}
+});
+
 test('bell shows browser notifications only for new unread items once permission is granted',async()=>{
   const shown=[];
   const setup=w=>{w.Notification=class {constructor(title,o){shown.push([title,o.tag]);} static permission='granted';};};

@@ -36,7 +36,7 @@ public final class PreferencesRest {
     private final NotificationStore store;
     private final Settings settings;
     private final AccountCache accounts;
-    private final AccountResolver resolver;
+    private final AccountControl.Factory control;
 
     @Inject
     Get(
@@ -44,29 +44,12 @@ public final class PreferencesRest {
         NotificationStore store,
         Settings settings,
         AccountCache accounts,
-        AccountResolver resolver) {
+        AccountControl.Factory control) {
       this.user = user;
       this.store = store;
       this.settings = settings;
       this.accounts = accounts;
-      this.resolver = resolver;
-    }
-
-    /**
-     * The username only while it still resolves to this account for the caller (active, visible);
-     * otherwise the stored ID, which PUT keeps as is.
-     */
-    private String display(String id) throws Exception {
-      var name = accounts.get(Account.id(Integer.parseInt(id))).flatMap(s -> s.userName());
-      if (name.isEmpty()) return id;
-      try {
-        return Integer.toString(resolver.resolve(name.get()).asUnique().account().id().get())
-                .equals(id)
-            ? name.get()
-            : id;
-      } catch (UnprocessableEntityException e) {
-        return id;
-      }
+      this.control = control;
     }
 
     @Override
@@ -74,9 +57,16 @@ public final class PreferencesRest {
       int account = GetNotifications.account(user.get(), r);
       if (!settings.enabled) throw new ResourceConflictException("notification-center disabled");
       var prefs = store.preferences(account);
-      List<String> shown = new ArrayList<>();
-      for (String id : prefs.mutes.accounts) shown.add(display(id));
-      prefs.mutes.accounts = shown;
+      var visible = control.get();
+      prefs.mutes.names = new TreeMap<>();
+      for (String id : prefs.mutes.accounts)
+        prefs.mutes.names.put(
+            id,
+            accounts
+                .get(Account.id(Integer.parseInt(id)))
+                .filter(visible::canSee)
+                .flatMap(s -> s.userName())
+                .orElse(id));
       return Response.ok(prefs);
     }
   }
@@ -87,8 +77,6 @@ public final class PreferencesRest {
     private final Settings settings;
     private final Watchers watchers;
     private final AccountResolver resolver;
-    private final AccountCache accounts;
-    private final AccountControl.Factory control;
     private final Get get;
 
     @Inject
@@ -98,16 +86,12 @@ public final class PreferencesRest {
         Settings settings,
         Watchers watchers,
         AccountResolver resolver,
-        AccountCache accounts,
-        AccountControl.Factory control,
         Get get) {
       this.user = user;
       this.store = store;
       this.settings = settings;
       this.watchers = watchers;
       this.resolver = resolver;
-      this.accounts = accounts;
-      this.control = control;
       this.get = get;
     }
 
@@ -153,25 +137,11 @@ public final class PreferencesRest {
         if (p.length() > MAX_PROJECT) throw new BadRequestException("project name too long");
         else if (p.indexOf('*') >= 0 && p.indexOf('*') < p.length() - 1)
           throw new BadRequestException("\"*\" is only allowed at the end of a project");
-      // A saved account stays by ID even once inactive or hidden, and by the username a form
-      // loaded earlier while the caller can still see it (e.g. a deactivated bot). Digits are
-      // always an ID, never a username alias.
-      Map<String, String> saved = new HashMap<>();
-      var visible = control.get();
-      for (String id : stored.accounts) {
-        saved.put(id, id);
-        var state = accounts.get(Account.id(Integer.parseInt(id)));
-        if (state.isPresent() && visible.canSee(state.get()))
-          state
-              .get()
-              .userName()
-              .filter(n -> !n.chars().allMatch(Character::isDigit))
-              .ifPresent(n -> saved.putIfAbsent(n, id));
-      }
       Set<String> ids = new TreeSet<>();
       for (String a : cleaned(mutes.accounts, "accounts")) {
-        if (saved.containsKey(a)) {
-          ids.add(saved.get(a));
+        // A saved ID stays even once its account is inactive or hidden from the caller.
+        if (stored.accounts.contains(a)) {
+          ids.add(a);
           continue;
         }
         if (a.length() > MAX_ACCOUNT) throw new BadRequestException("account reference too long");
@@ -184,8 +154,12 @@ public final class PreferencesRest {
         } catch (UnprocessableEntityException e) { // unknown, ambiguous or not visible
           found = null;
         }
-        // An ID lookup skips Gerrit's inactive filter.
-        if (found == null || !found.isActive())
+        // An ID lookup skips Gerrit's inactive filter, and digits that are not that ID would fall
+        // back to a numeric username.
+        if (found == null
+            || !found.isActive()
+            || (a.chars().allMatch(Character::isDigit)
+                && !Integer.toString(found.id().get()).equals(a)))
           throw new BadRequestException("unknown account \"" + a + "\"");
         ids.add(Integer.toString(found.id().get()));
       }

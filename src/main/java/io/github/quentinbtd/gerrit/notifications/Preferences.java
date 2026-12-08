@@ -39,8 +39,11 @@ public final class Preferences {
     /** Exact names, or a prefix ending in "*" ("infra/*"). */
     public List<String> projects = new ArrayList<>();
 
-    /** Stored as account IDs; the REST API shows usernames and accepts any account reference. */
+    /** Account IDs. A PUT also accepts a username or plain email for a new entry. */
     public List<String> accounts = new ArrayList<>();
+
+    /** Output only: account ID to its label, the username while the caller can see it. */
+    public Map<String, String> names;
 
     public boolean blocks(String type, int actor, String project) {
       return types.contains(type)

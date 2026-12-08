@@ -49,7 +49,7 @@ GET /accounts/self/@PLUGIN@~preferences
 PUT /accounts/self/@PLUGIN@~preferences
 {"email": true, "browser": false, "bell": "dropdown",
  "subscriptions": [{"query": "project:^team/.*", "types": ["NEW_CHANGE", "MERGED"]}],
- "mutes": {"types": ["PATCHSET"], "projects": ["sandbox", "infra/*"], "accounts": ["ci-bot"]}}
+ "mutes": {"types": ["PATCHSET"], "projects": ["sandbox", "infra/*"], "accounts": ["1000042"]}}
 ```
 
 `bell` is what the header bell opens: `dropdown` (default), `drawer` or `page`.
@@ -60,12 +60,13 @@ match.
 
 `mutes` blocks alerts before they are stored: nothing reaches the inbox, email or browser for
 an alert whose reason is in `types` (any notification type, so blocking `COMMENT` still lets
-`MENTION` through), whose project is in `projects` (exact name, or a prefix ending in `*`), or
-whose author is in `accounts`. `*` is only allowed at the end of a project. Accounts accept a
-username, a plain email or an ID that resolves to one visible, active account (`400` otherwise;
-`Name <email>` is refused). They read back as usernames, or as IDs once the account is inactive
-or hidden; a saved ID is kept as is. At most 100 entries per list. Omitting `mutes` leaves the
-saved rules unchanged. Already received notifications are not affected.
+`MENTION` through), whose project is in `projects` (exact name, or a prefix ending in `*`; `*`
+is only allowed at the end), or whose author is in `accounts`. `accounts` holds account IDs;
+GET adds `names`, each ID's label (the username while you can see that account, else the ID).
+A PUT keeps saved IDs as they are and accepts a username, plain email or ID for a new entry,
+which must resolve to one visible, active account (`400` otherwise; `Name <email>` is refused).
+At most 100 entries per list. Omitting `mutes` leaves the saved rules unchanged. Already
+received notifications are not affected.
 
 ## Errors
 

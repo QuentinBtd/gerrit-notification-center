@@ -195,8 +195,11 @@ public class PluginIT extends LightweightPluginDaemonTest {
 
       prefs.mutes.accounts = List.of(admin.email()); // any reference resolves
       userRestSession.put(PREFS, prefs).assertOK();
+      String adminId = Integer.toString(admin.id().get());
       assertThat(userRestSession.get(PREFS).getEntityContent())
-          .contains("\"accounts\":[\"" + admin.username() + "\"]");
+          .contains("\"accounts\":[\"" + adminId + "\"]");
+      assertThat(userRestSession.get(PREFS).getEntityContent())
+          .contains("\"names\":{\"" + adminId + "\":\"" + admin.username() + "\"}");
       createChange();
       prefs.mutes.accounts = List.of();
       prefs.mutes.projects = List.of(project.get().substring(0, 3) + "*");
@@ -213,7 +216,7 @@ public class PluginIT extends LightweightPluginDaemonTest {
       assertThat(userRestSession.get(PREFS).getEntityContent())
           .contains("\"mutes\":{\"types\":[\"NEW_CHANGE\"]");
 
-      // A blocked bot that is later deactivated reads back as its ID and still saves.
+      // A blocked bot that is later deactivated keeps its ID and still saves.
       var bot = accountCreator.create("nc-mute-bot", "nc-mute-bot@example.com", "Mute Bot", null);
       prefs.mutes.types = List.of();
       prefs.mutes.accounts = List.of("nc-mute-bot");
@@ -223,9 +226,6 @@ public class PluginIT extends LightweightPluginDaemonTest {
       assertThat(userRestSession.get(PREFS).getEntityContent())
           .contains("\"accounts\":[\"" + id + "\"]");
       prefs.mutes.accounts = List.of(id);
-      userRestSession.put(PREFS, prefs).assertOK();
-      // A form loaded before the deactivation still sends the username.
-      prefs.mutes.accounts = List.of("nc-mute-bot");
       userRestSession.put(PREFS, prefs).assertOK();
       // A new rule never targets an inactive account, even by ID.
       prefs.mutes.accounts = List.of();

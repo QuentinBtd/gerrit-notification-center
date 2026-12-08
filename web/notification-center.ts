@@ -19,7 +19,7 @@ interface Page {items: Item[]; next?: number}
 type BellMode = 'dropdown' | 'drawer' | 'page';
 interface Count {unread: number; latest: number; pollSeconds: number; browser: boolean; bell?: BellMode}
 interface Subscription {query: string; types: string[]}
-interface Mutes {types: string[]; projects: string[]; accounts: string[]}
+interface Mutes {types: string[]; projects: string[]; accounts: string[]; names?: Record<string, string>}
 interface Prefs {email: boolean; browser: boolean; bell: BellMode; subscriptions: Subscription[]; mutes?: Mutes}
 declare const Gerrit: {install(callback: (plugin: PluginApi) => void): void};
 const path = '/accounts/self/notification-center~notifications';
@@ -357,14 +357,17 @@ class Inbox extends HTMLElement {
     const kinds = document.createElement('div'); kinds.className = 'kinds';
     for (const t of Object.keys(types)) kinds.append(check(types[t][1], mutes.types.includes(t), on => {mutes.types = on ? [...mutes.types, t] : mutes.types.filter(x => x !== t);}));
     form.append(kinds);
-    const lines = (label: string, key: 'projects' | 'accounts', placeholder: string) => {
+    // Accounts are IDs shown by their label; an unchanged label goes back as its ID.
+    const label = (id: string) => mutes.names?.[id] ?? id;
+    const ids = new Map(mutes.accounts.map(id => [label(id), id]));
+    const lines = (text: string, key: 'projects' | 'accounts', placeholder: string, show = (s: string) => s, parse = show) => {
       const l = document.createElement('label'); l.className = 'mute';
-      const area = document.createElement('textarea'); area.rows = 3; area.placeholder = placeholder; area.value = mutes[key].join('\n');
-      area.disabled = this.busy; area.oninput = () => {mutes[key] = area.value.split('\n').map(s => s.trim()).filter(Boolean);};
-      l.append(label, area); return l;
+      const area = document.createElement('textarea'); area.rows = 3; area.placeholder = placeholder; area.value = mutes[key].map(show).join('\n');
+      area.disabled = this.busy; area.oninput = () => {mutes[key] = area.value.split('\n').map(s => s.trim()).filter(Boolean).map(parse);};
+      l.append(text, area); return l;
     };
     form.append(lines('Repositories (end with * for a prefix)', 'projects', 'infra/*\nsandbox'),
-      lines('From accounts (username or email)', 'accounts', 'ci-bot'));
+      lines('From accounts (username or email)', 'accounts', 'ci-bot', label, s => ids.get(s) ?? s));
     const actions = document.createElement('div'); actions.className = 'bar';
     const grow = document.createElement('span'); grow.className = 'grow';
     actions.append(grow, this.button('save', 'Save settings', () => void this.savePrefs(), true));
