@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/QuentinBtd/gerrit-notification-center/compare/v0.4.0...v0.5.0) (2026-12-08)
+
+
+### Features
+
+* let users block alerts with rules like subscriptions ([#41](https://github.com/QuentinBtd/gerrit-notification-center/issues/41)) ([81b9502](https://github.com/QuentinBtd/gerrit-notification-center/commit/81b9502c1c9b018aac465a46a881a4295c40223b))
+
 ## [0.4.0](https://github.com/QuentinBtd/gerrit-notification-center/compare/v0.3.1...v0.4.0) (2026-12-08)
 
 
