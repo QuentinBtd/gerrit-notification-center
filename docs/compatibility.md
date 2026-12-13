@@ -10,7 +10,7 @@
 3.14 is the priority/reference series. Use one series-specific JAR, not the 3.14 JAR on
 an earlier server. Exact release/source/artifact checksums come from the inspected reference
 matrix (`tools/gerrit-releases.json`), not guessed versions. Passing these exact releases does
-not prove every patch of a series or production support. No Core patch is required.
+not prove every patch of a series. No Core patch is required.
 
 The public frontend contracts (header-top-right, screen, REST get/fetch/getLoggedIn) were checked
 against pinned Gerrit sources; TypeScript and DOM tests pass. header-top-right exists in the
@@ -33,5 +33,4 @@ one source-only endpoint used, for the header bell.
   not a claim that package.sh or the hosted release workflow ran.
 - Hosted CI runs on every PR; Release Please runs only with authorization.
 
-No hosted CI success, release, merge or production readiness is claimed. See test-evidence
-for exact executed scope, retained RED failures and canonical/native artifact hashes.
+See test-evidence for exact executed scope, retained RED failures and canonical/native artifact hashes.
