@@ -123,7 +123,6 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           for f in dist/release/"$VERSION"/*; do
-            gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' |
-              grep -qx "$(basename "$f")" || { echo "::error::missing asset $(basename "$f")"; exit 1; }
+            grep -qx "$(basename "$f")" < <(gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name') || { echo "::error::missing asset $(basename "$f")"; exit 1; }
           done
           gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
