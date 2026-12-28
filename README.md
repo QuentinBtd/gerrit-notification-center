@@ -165,7 +165,7 @@ prek, format/lint scripts, Renovate policy, Conventional Commits and Release Ple
 CI runs on every PR and push to `main` (formatting/lint, Conventional Commits, unit tests,
 all-series build and acceptance). Runs start automatically for maintainers; PRs from forks or
 first-time contributors wait for **Approve workflows to run** (GitHub's default policy).
-Integration also runs weekly and on demand; Renovate runs weekly (see [Renovate](docs/renovate.md)).
+Integration also runs weekly and on demand; Renovate runs daily (see [Renovate](docs/renovate.md)).
 
 ## Roadmap
 
