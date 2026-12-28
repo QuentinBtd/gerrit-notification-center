@@ -3,7 +3,7 @@ min_version = "2026.9.18"
 lockfile = true
 [tools]
 java = "temurin-21.0.12+8.0.LTS"
-bazelisk = "1.30.0"
+bazelisk = "1.31.0"
 node = "26.15.0"
 python = "3.15.2"
 prek = "0.6.1"
