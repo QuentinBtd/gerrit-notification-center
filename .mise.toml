@@ -15,7 +15,7 @@ actionlint = "1.7.12"
 taplo = "0.10.0"
 ruff = "0.17.4"
 "npm:release-please" = "17.11.2"
-"npm:markdownlint-cli2" = "0.24.0"
+"npm:markdownlint-cli2" = "0.24.2"
 [tasks.setup]
 run = "npm ci"
 [tasks.fmt]
