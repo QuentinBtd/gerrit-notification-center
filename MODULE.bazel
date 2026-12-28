@@ -8,7 +8,7 @@ the config also picks the JDK the series needs (25 for 3.15).
 
 module(name = "notification_center")
 
-bazel_dep(name = "rules_java", version = "9.6.1")
+bazel_dep(name = "rules_java", version = "9.9.0")
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
 
 version = use_extension("//tools/bazel:version.bzl", "plugin_version")
