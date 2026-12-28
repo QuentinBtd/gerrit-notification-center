@@ -1,6 +1,6 @@
 # Renovate
 
-Self-hosted Renovate runs from `.github/workflows/renovate.yml` (weekly, or manually from
+Self-hosted Renovate runs from `.github/workflows/renovate.yml` (daily, or manually from
 **Actions → Renovate → Run workflow** on `main`). Repository policy is `.renovaterc.jsonc`;
 bot-only settings (repository allowlist, allowed post-upgrade command) are in
 `.github/renovate/bot-config.json5`. The only allowed post-upgrade command is
