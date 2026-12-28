@@ -37,7 +37,7 @@ check_version() {
     [[ "${manifest}" == "${version}" ]] ||
       die "Release Please manifest (${manifest}) does not match ${version} at ${rev}"
     # Release Please writes "## [X.Y.Z](compare-link) (date)", or "## X.Y.Z (date)" for the first.
-    git show "${rev}:CHANGELOG.md" | grep -Eq "^## \[?${version//./\\.}\]?[ (]" ||
+    grep -Eq "^## \[?${version//./\\.}\]?[ (]" < <(git show "${rev}:CHANGELOG.md") ||
       die "CHANGELOG.md at ${rev} has no entry for ${version}"
   elif is_rc "${version}"; then
     semver_gt "${version%%-*}" "${file_version}" ||
