@@ -125,44 +125,44 @@ url = "https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/bazelisk
 url_api = "https://api.github.com/repos/bazelbuild/bazelisk/releases/assets/796372387"
 
 [[tools.buildifier]]
-version = "10.2.0"
+version = "10.3.0"
 backend = "aqua:bazelbuild/buildtools/buildifier"
-specifiers = ["10.2.0"]
+specifiers = ["10.3.0"]
 
 [tools.buildifier."platforms.linux-arm64"]
-checksum = "sha256:e33b41bdb36eca5dfa69647333f4f148272654b98cddcea12f38fac5ec0a00ff"
-url = "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-linux-arm64"
-url_api = "https://api.github.com/repos/bazel-contrib/buildtools/releases/assets/684766747"
+checksum = "sha256:fd1aac1714bd0beb9a905b780151e305ec550f0acf2e039677015f06703dea25"
+url = "https://github.com/bazel-contrib/buildtools/releases/download/v10.3.0/buildifier-linux-arm64"
+url_api = "https://api.github.com/repos/bazel-contrib/buildtools/releases/assets/861331682"
 
 [tools.buildifier."platforms.linux-arm64-musl"]
-checksum = "sha256:e33b41bdb36eca5dfa69647333f4f148272654b98cddcea12f38fac5ec0a00ff"
-url = "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-linux-arm64"
-url_api = "https://api.github.com/repos/bazel-contrib/buildtools/releases/assets/684766747"
+checksum = "sha256:fd1aac1714bd0beb9a905b780151e305ec550f0acf2e039677015f06703dea25"
+url = "https://github.com/bazel-contrib/buildtools/releases/download/v10.3.0/buildifier-linux-arm64"
+url_api = "https://api.github.com/repos/bazel-contrib/buildtools/releases/assets/861331682"
 
 [tools.buildifier."platforms.linux-x64"]
-checksum = "sha256:470844069d710d0b7740e55007071c63e4d00be89a833dce5d1a91790e84dc28"
-url = "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-linux-amd64"
-url_api = "https://api.github.com/repos/bazel-contrib/buildtools/releases/assets/684766749"
+checksum = "sha256:5593d3228f4b1d81a43d6f9672dccd9c09bb760352e5c990250475f03f541e0a"
+url = "https://github.com/bazel-contrib/buildtools/releases/download/v10.3.0/buildifier-linux-amd64"
+url_api = "https://api.github.com/repos/bazel-contrib/buildtools/releases/assets/861331608"
 
 [tools.buildifier."platforms.linux-x64-musl"]
-checksum = "sha256:470844069d710d0b7740e55007071c63e4d00be89a833dce5d1a91790e84dc28"
-url = "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-linux-amd64"
-url_api = "https://api.github.com/repos/bazel-contrib/buildtools/releases/assets/684766749"
+checksum = "sha256:5593d3228f4b1d81a43d6f9672dccd9c09bb760352e5c990250475f03f541e0a"
+url = "https://github.com/bazel-contrib/buildtools/releases/download/v10.3.0/buildifier-linux-amd64"
+url_api = "https://api.github.com/repos/bazel-contrib/buildtools/releases/assets/861331608"
 
 [tools.buildifier."platforms.macos-arm64"]
-checksum = "sha256:d9c9c3a2826d1d8f592a9d463e62aed7f4dcacc5ab48e8de6be53c420b34b971"
-url = "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-darwin-arm64"
-url_api = "https://api.github.com/repos/bazel-contrib/buildtools/releases/assets/684766750"
+checksum = "sha256:acd6c073fe7fba522e01493d624bef9ce10fb9792fc49edf8447a8e17983b2ac"
+url = "https://github.com/bazel-contrib/buildtools/releases/download/v10.3.0/buildifier-darwin-arm64"
+url_api = "https://api.github.com/repos/bazel-contrib/buildtools/releases/assets/861331615"
 
 [tools.buildifier."platforms.macos-x64"]
-checksum = "sha256:9e78881e91266e3567ed6d590f6c19bb5cd8cfa7aa80c7e1b6e479264d1051b8"
-url = "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-darwin-amd64"
-url_api = "https://api.github.com/repos/bazel-contrib/buildtools/releases/assets/684766752"
+checksum = "sha256:3a1d2225c7f7c98a0056b854b6bb7dd284d26dc100f49ccdbbc3a68365fcf38c"
+url = "https://github.com/bazel-contrib/buildtools/releases/download/v10.3.0/buildifier-darwin-amd64"
+url_api = "https://api.github.com/repos/bazel-contrib/buildtools/releases/assets/861331612"
 
 [tools.buildifier."platforms.windows-x64"]
-checksum = "sha256:ae9b0632ff4bc56607b9c8512716b7fd63371387136005d25e94ec668f89361d"
-url = "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-windows-amd64.exe"
-url_api = "https://api.github.com/repos/bazel-contrib/buildtools/releases/assets/684766823"
+checksum = "sha256:65e88c94e1c332d7db7853f8c6e017af70970d732eaa0df5062af4e2992fbab3"
+url = "https://github.com/bazel-contrib/buildtools/releases/download/v10.3.0/buildifier-windows-amd64.exe"
+url_api = "https://api.github.com/repos/bazel-contrib/buildtools/releases/assets/861331702"
 
 [[tools.java]]
 version = "temurin-21.0.12+8.0.LTS"
