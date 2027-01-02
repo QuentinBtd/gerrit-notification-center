@@ -237,10 +237,10 @@ backend = "npm:markdownlint-cli2"
 specifiers = ["0.24.2"]
 
 [[tools."npm:release-please"]]
-version = "17.12.0"
-aube = { path = ".mise/locks/npm-release-please/17.12.0", digest = "sha256:537e45010477cc4456300087697dcce8ce083dcb5212b4b94ac3a60ba5a4a8de" }
+version = "17.13.1"
+aube = { path = ".mise/locks/npm-release-please/17.13.1", digest = "sha256:99b1c166bf2e89650722def76852a5f011bd6ff1923d3223b71ae12cddc9c097" }
 backend = "npm:release-please"
-specifiers = ["17.12.0"]
+specifiers = ["17.13.1"]
 
 [[tools.prek]]
 version = "0.6.1"
